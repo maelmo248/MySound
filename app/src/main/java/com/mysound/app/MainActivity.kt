@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import com.mysound.app.ui.components.SlowListeningNoticeHost
 import com.mysound.app.ui.navigation.AppNavHost
 import com.mysound.app.ui.screens.PermissionGate
 import com.mysound.app.ui.screens.UpdateDialogHost
@@ -26,6 +27,8 @@ class MainActivity : ComponentActivity() {
                 }
                 // Popup de mise à jour (invisible tant qu'il n'y a rien de nouveau)
                 UpdateDialogHost(updateViewModel)
+                // Prévient si l'écoute rapide ne marche plus (YouTube a changé quelque chose)
+                SlowListeningNoticeHost()
             }
         }
     }

@@ -10,6 +10,7 @@ _Mise à jour : 13 décembre 2026 · version **1.2.1** (versionCode 3)._
 - **Recherche par lien YouTube, vidéo répertoriée ou non.** Coller un lien dans la barre de recherche ouvre directement la vidéo. Ça marche avec `youtube.com/watch?v=`, `youtu.be/`, `m.youtube.com`, `music.youtube.com`, `/shorts/`, `/live/` et `/embed/`, avec ou sans `https://` et avec des paramètres comme `&list=`, `&t=` ou `?si=`.
 - **Correction importante.** Fin 2026, YouTube ne donne plus de format au client « android » de yt-dlp pour la plupart des clips (erreur « Requested format is not available »). L'app utilise maintenant d'abord le client **visionOS**, qui donne l'audio seul.
 - **Messages :** un message s'affiche quand une recherche échoue ou ne donne aucun résultat. Une erreur de format affiche « aucun format audio pour cette vidéo » au lieu de « vidéo plus disponible ».
+- **Message d'information « Écoute un peu plus lente » :** il prévient l'utilisateur si YouTube casse l'écoute rapide. L'app continue alors de marcher via yt-dlp (voir « Durée de vie et maintenance »).
 
 ## Mesures sur téléphone (13/12/2026)
 
@@ -49,6 +50,10 @@ yt-dlp, avec visionOS (`bestaudio[ext=m4a]/bestaudio/best`), puis android en sec
 
 ## Durée de vie et maintenance
 
+> **Marche à suivre complète : [`MAINTENANCE_ECOUTE.md`](MAINTENANCE_ECOUTE.md).**
+
+- **Prévenir l'utilisateur :** si l'écoute rapide échoue alors que yt-dlp réussit (signe que YouTube a changé quelque chose, et non d'une coupure réseau), une fenêtre « **Écoute un peu plus lente** » prévient l'utilisateur que l'app marche toujours, juste un peu plus lentement. Elle s'affiche après 2 écoutes concernées pendant la même ouverture de l'app, et au plus une fois par jour (`util/SlowListeningNotice.kt`).
+
 - **Si YouTube change ses règles :** la requête directe (`YouTubeDirect.kt`) utilise des valeurs copiées de **yt-dlp 2026.12.12** (`yt_dlp/extractor/youtube/_base.py` : version du client visionOS, User-Agent…) et reproduit sa façon de faire (session visiteur, calcul de l'attente de pub). yt-dlp se met à jour tout seul, mais pas ces valeurs. Si YouTube change quelque chose, la requête directe échouera et l'app repassera **automatiquement par yt-dlp** : ça restera fonctionnel, juste plus lent (~8 s).
 - **Pour remettre la requête directe en route :** il suffit de recopier les nouvelles valeurs (client visionOS, et android) depuis la dernière version de yt-dlp, et de vérifier qu'il n'a pas changé sa façon de faire.
 - **Si yt-dlp lui-même est bloqué** par YouTube (ça arrive), ses développeurs corrigent en général en quelques jours, et l'app récupère la correction au démarrage suivant.
@@ -64,4 +69,7 @@ yt-dlp, avec visionOS (`bestaudio[ext=m4a]/bestaudio/best`), puis android en sec
 | `player/AudioPlayerManager.kt` | `rememberStreamUrl` ; second essai de lecture via yt-dlp |
 | `viewmodel/SearchViewModel.kt` | lien → ouverture directe de la vidéo ; messages |
 | `util/Appmessages.kt` | message clair pour « aucun format disponible » |
+| `util/SlowListeningNotice.kt`, `ui/components/SlowListeningNoticeDialog.kt` | **nouveaux** : message « Écoute un peu plus lente » |
+| `MainActivity.kt` | affiche ce message |
 | `app/build.gradle.kts` | version 1.2.1 (versionCode 3) |
+| `MAINTENANCE_ECOUTE.md`, `CLAUDE.md` | **nouveaux** : marche à suivre si YouTube casse l'écoute rapide |

@@ -1,6 +1,7 @@
 package com.mysound.app.data.remote
 
 import com.mysound.app.MySoundApplication
+import com.mysound.app.util.SlowListeningNotice
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
@@ -97,6 +98,10 @@ class YtDlpRepository(private val app: MySoundApplication) {
                 streamUrl to availableAt * 1000L
             }
             waitUntilAvailable(availableAtMs)
+            // On n'arrive ici que si l'écoute rapide n'a pas marché (requête directe sans
+            // résultat, ou adresse refusée par le lecteur) alors que yt-dlp, lui, a réussi :
+            // YouTube a sans doute changé quelque chose (voir MAINTENANCE_ECOUTE.md).
+            SlowListeningNotice.onSlowListen(app)
             url
         }
 
