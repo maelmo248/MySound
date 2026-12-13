@@ -159,8 +159,9 @@ class DownloadRepository(private val context: Context) {
         try {
             val rawOutputTemplate = File(workDir, "${result.videoId}_raw.%(ext)s").absolutePath
 
-            // 1) yt-dlp télécharge le flux audio brut. Client android comme avant ; visionOS en
-            //    secours si YouTube ne donne aucun format à android (voir YouTubeClients).
+            // 1) yt-dlp télécharge le flux audio brut : client visionOS (audio seul), android en
+            //    secours (voir YouTubeClients). S'il y a une pub avant la vidéo, yt-dlp attend
+            //    lui-même que YouTube accepte le téléchargement.
             YouTubeClients.withFallback(result.videoId) { clients ->
                 cleanTempFiles() // un essai précédent a pu laisser des morceaux
                 val request = YoutubeDLRequest("https://www.youtube.com/watch?v=${result.videoId}")

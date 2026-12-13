@@ -1,73 +1,65 @@
-# MySound — état actuel de la branche `dev`
+# MySound — état actuel (version 1.2.1)
 
-_Mise à jour : 13 décembre 2026 · version **1.2.1** (versionCode 3) · branche partie de `master` (v1.2)._
-
-Cette branche contient la version en cours de développement. Elle n'est pas encore publiée en release.
+_Mise à jour : 13 décembre 2026 · version **1.2.1** (versionCode 3)._
 
 ---
 
-## Ce qui change par rapport à `master` (v1.2)
+## Ce qui change par rapport à la v1.2
 
+- **Écoute (aperçu) quasi instantanée.** Elle prenait 15 à 28 s ; elle démarre maintenant presque tout de suite. Ça vaut pour le Top, la recherche et les liens.
 - **Recherche par lien YouTube, vidéo répertoriée ou non.** Coller un lien dans la barre de recherche ouvre directement la vidéo. Ça marche avec `youtube.com/watch?v=`, `youtu.be/`, `m.youtube.com`, `music.youtube.com`, `/shorts/`, `/live/` et `/embed/`, avec ou sans `https://` et avec des paramètres comme `&list=`, `&t=` ou `?si=`.
-- **Correction des vidéos sans « format 18 ».** Dans la v1.2, ces vidéos (souvent récentes ou non répertoriées) ne pouvaient être ni écoutées ni téléchargées (erreur « Requested format is not available »). Elles passent maintenant par un client de secours (voir plus bas).
-- **Requête directe à YouTube** pour l'écoute et pour l'ouverture d'un lien, sans yt-dlp. yt-dlp reste en secours automatique.
+- **Correction importante.** Fin 2026, YouTube ne donne plus de format au client « android » de yt-dlp pour la plupart des clips (erreur « Requested format is not available »). L'app utilise maintenant d'abord le client **visionOS**, qui donne l'audio seul.
 - **Messages :** un message s'affiche quand une recherche échoue ou ne donne aucun résultat. Une erreur de format affiche « aucun format audio pour cette vidéo » au lieu de « vidéo plus disponible ».
 
 ## Mesures sur téléphone (13/12/2026)
 
-| Action | Temps |
-|---|---|
-| Écouter une musique du Top | ~15 s |
-| Télécharger une musique du Top | ~10 s |
-| Rechercher par lien (vidéo répertoriée ou non) | quasi instantané |
-| Télécharger une vidéo ouverte par lien | ~20 s |
-
-## Reste à faire
-
-- **L'écoute des musiques « normales » (Top, recherche) prend encore ~15 s.**
-  - La requête directe fonctionne : c'est elle qui rend la recherche par lien instantanée.
-  - Pour l'écoute, elle ne fait donc pas encore gagner de temps. Deux hypothèses, pas encore vérifiées :
-    1. Le lecteur refuse l'adresse obtenue directement, et le second essai automatique repasse par yt-dlp (~15 s, comme avant).
-    2. YouTube refuse la requête directe pour ces vidéos (par exemple des clips de maisons de disques), et l'app passe par yt-dlp.
-  - Prochaine étape : un journal de diagnostic consultable **dans l'app**. Logcat n'est pas accessible (Android Studio est utilisé à distance, sans USB).
-- Une fois ce point réglé : fusionner dans `master` et publier la release 1.2.1.
+| Action | v1.2 | v1.2.1 |
+|---|---|---|
+| Écouter une musique du Top ou d'une recherche | 15 à 28 s | quasi instantané |
+| Rechercher par lien (vidéo répertoriée ou non) | impossible | quasi instantané |
+| Télécharger une musique | ~10 s | ~10 s |
 
 ---
 
 ## Fonctionnement technique
 
-### Pourquoi « format 18 » et « visionOS »
-L'app installe la dernière version de yt-dlp à chaque démarrage (`updateYoutubeDL`, canal STABLE). Dans yt-dlp 2026.12, sans « PO Token » (ce que l'app n'a pas), YouTube ne laisse au client **android** que le **format 18** (vidéo 360p avec le son AAC). C'est ce format que l'app a toujours utilisé, et il existe pour la grande majorité des vidéos.
+### Les clients YouTube (`YouTubeClients.kt`)
+L'app installe la dernière version de yt-dlp à chaque démarrage (`updateYoutubeDL`, canal STABLE). Sur Android, il n'y a pas de moteur JavaScript rapide et pas de « PO Token ». Dans ces conditions :
+- **visionOS**, client utilisé **en premier** : c'est celui que yt-dlp choisit lui-même dans ce cas. Il donne l'audio seul (m4a).
+- **android**, client **de secours** : il n'a plus droit qu'au format 18 (vidéo 360p avec le son), et la plupart des clips ne l'ont plus.
 
-Quand une vidéo n'a pas de format 18, l'app utilise le client **visionOS**. C'est celui que yt-dlp choisit lui-même quand il n'y a pas de moteur JavaScript : il donne l'audio seul (m4a) sans PO Token.
+Le secours n'est tenté que si visionOS ne trouve aucun format ou se heurte à la vérification anti-robot. Une vidéo qui en a eu besoin est retenue pendant que l'app est ouverte.
 
-### Écoute (aperçu sans téléchargement) : `YtDlpRepository.getStreamUrl`
+### Écoute : `YtDlpRepository.getStreamUrl`
 1. Adresse déjà en cache (90 min) : lecture immédiate.
-2. **Requête directe** (`YouTubeDirect.resolve`) : une requête HTTPS à l'API « player » de YouTube, avec la même identité que yt-dlp. Elle essaie android (format 18), puis visionOS (audio m4a).
-3. Si elle échoue : **yt-dlp**, comme avant (client android, puis visionOS si aucun format).
-4. Si le lecteur n'arrive pas à lire l'adresse, le second essai automatique passe **forcément par yt-dlp** (`allowDirect = false`).
+2. **Requête directe** (`YouTubeDirect.kt`), qui reproduit en Kotlin ce que fait yt-dlp, sans démarrer Python (~7 s de gagnées) :
+   - **Session visiteur :** lecture de la page de la vidéo, avec les cookies `SOCS=CAI` (pas de page de consentement en Europe) et `PREF`. Elle donne l'identifiant de visiteur (`VISITOR_DATA`) et des cookies. Sans eux, YouTube répond « Sign in to confirm you're not a bot ». La session est gardée **30 min** : seule la première écoute relit une page.
+   - **Requête à l'API « player »** avec l'identité visionOS (android en secours). Elle donne l'adresse de l'audio, plus le titre, la chaîne, la durée et la miniature.
+   - **Pub avant la vidéo :** YouTube refuse l'adresse tant que la durée de la pub n'est pas écoulée. La durée est calculée comme dans yt-dlp (`_get_available_at_timestamp`), et l'app attend juste ce qu'il faut avant de lancer le lecteur.
+3. Si la requête directe échoue : **yt-dlp** (visionOS, puis android), avec `--print "%(available_at|0)s %(url)s"`. On obtient l'adresse et le moment où YouTube l'accepte, sans rien télécharger.
+4. Si le lecteur refuse quand même l'adresse, le second essai automatique passe **par yt-dlp** (`allowDirect = false`).
 
 ### Ouverture d'un lien : `YtDlpRepository.getVideoInfo`
-1. Requête directe : titre, chaîne, miniature, durée **et** adresse du flux, en ~1 s. L'adresse est mise en cache, donc l'écoute qui suit est immédiate.
-2. Sinon, un seul appel yt-dlp (visionOS) qui donne les infos et l'adresse.
-3. Sinon, oEmbed (API publique de YouTube), sinon un résultat minimal (miniature standard).
+La requête directe donne les infos et l'adresse en ~1 s ; l'adresse est mise en cache, sauf si une pub est à attendre. Sinon : un appel yt-dlp (visionOS), puis oEmbed, puis un résultat minimal.
 
 ### Téléchargement : `DownloadRepository`
-yt-dlp avec le client android (`bestaudio/best`, donc le format 18) comme avant. S'il n'y a aucun format, visionOS prend le relais (`bestaudio[ext=m4a]/bestaudio/best`). La conversion Media3, les tags et l'enregistrement ne changent pas.
+yt-dlp, avec visionOS (`bestaudio[ext=m4a]/bestaudio/best`), puis android en secours (`bestaudio/best`). S'il y a une pub, yt-dlp attend lui-même. La conversion Media3, les tags et l'enregistrement ne changent pas.
 
-### Mémoire des vidéos sans format 18 : `YouTubeClients`
-Une vidéo qui a eu besoin de visionOS est retenue pendant que l'app est ouverte. L'écoute et le téléchargement suivants vont directement au bon client, sans le premier essai android qui échoue. Le secours n'est tenté **que** sur une erreur de format : une erreur réseau s'affiche aussi vite qu'avant.
+---
 
-### À surveiller
-`YouTubeDirect.kt` contient les identités des clients android et visionOS (version, User-Agent…), copiées de yt-dlp 2026.12.12 (`yt_dlp/extractor/youtube/_base.py`). yt-dlp se met à jour tout seul, mais pas ces valeurs. Si YouTube les rend obsolètes, la requête directe échouera et l'app repassera par yt-dlp : ça restera fonctionnel, juste plus lent. Il suffira alors de recopier les nouvelles valeurs depuis yt-dlp.
+## Durée de vie et maintenance
 
-### Fichiers modifiés ou ajoutés
+- **Si YouTube change ses règles :** la requête directe (`YouTubeDirect.kt`) utilise des valeurs copiées de **yt-dlp 2026.12.12** (`yt_dlp/extractor/youtube/_base.py` : version du client visionOS, User-Agent…) et reproduit sa façon de faire (session visiteur, calcul de l'attente de pub). yt-dlp se met à jour tout seul, mais pas ces valeurs. Si YouTube change quelque chose, la requête directe échouera et l'app repassera **automatiquement par yt-dlp** : ça restera fonctionnel, juste plus lent (~8 s).
+- **Pour remettre la requête directe en route :** il suffit de recopier les nouvelles valeurs (client visionOS, et android) depuis la dernière version de yt-dlp, et de vérifier qu'il n'a pas changé sa façon de faire.
+- **Si yt-dlp lui-même est bloqué** par YouTube (ça arrive), ses développeurs corrigent en général en quelques jours, et l'app récupère la correction au démarrage suivant.
+
+### Fichiers modifiés ou ajoutés depuis la v1.2
 | Fichier | Rôle |
 |---|---|
-| `data/remote/YouTubeDirect.kt` | **nouveau** : requête directe à YouTube |
-| `data/remote/YouTubeClients.kt` | **nouveau** : choix du client android / visionOS + mémoire |
+| `data/remote/YouTubeDirect.kt` | **nouveau** : requête directe à YouTube (session visiteur, API player, attente de pub) |
+| `data/remote/YouTubeClients.kt` | **nouveau** : visionOS d'abord, android en secours, mémoire des vidéos concernées |
 | `data/remote/YtDlpRepository.kt` | écoute (direct puis yt-dlp), infos d'un lien, détection des liens |
-| `data/remote/DownloadRepository.kt` | téléchargement avec le secours visionOS |
+| `data/remote/DownloadRepository.kt` | téléchargement avec visionOS puis android |
 | `data/remote/SearchResult.kt` | ajout de `VideoInfo` (infos + adresse du flux d'un lien) |
 | `player/AudioPlayerManager.kt` | `rememberStreamUrl` ; second essai de lecture via yt-dlp |
 | `viewmodel/SearchViewModel.kt` | lien → ouverture directe de la vidéo ; messages |

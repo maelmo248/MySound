@@ -4,6 +4,7 @@ import com.mysound.app.MySoundApplication
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import android.util.Log
 import org.json.JSONObject
@@ -52,39 +53,58 @@ class YtDlpRepository(private val app: MySoundApplication) {
     /**
      * Récupère l'adresse DIRECTE du flux audio d'une vidéo, sans rien télécharger, pour
      * l'écouter en streaming.
-     *  1. Requête directe à YouTube (YouTubeDirect) : ~1 s au lieu de ~10-15 s avec yt-dlp.
+     *  1. Requête directe à YouTube (YouTubeDirect) : ~1 s au lieu de ~7-15 s avec yt-dlp.
      *  2. Si elle échoue, ou si [allowDirect] est faux (le lecteur n'a pas pu lire l'adresse
-     *     directe) : yt-dlp, exactement comme avant :
-     *     - -g : yt-dlp n'affiche que l'URL (pas de JSON complet à produire/parser) ;
-     *     - m4a (AAC) en priorité : lu nativement par ExoPlayer, avance rapide fiable ;
-     *     - client "android", visionOS en secours si YouTube ne donne aucun format à android
-     *       (voir YouTubeClients).
+     *     directe) : yt-dlp, client visionOS puis android (voir YouTubeClients) ; m4a (AAC) en
+     *     priorité, lu nativement par ExoPlayer.
+     * Pub avant la vidéo : YouTube refuse l'adresse tant que la durée de la pub n'est pas
+     * écoulée. On attend juste ce qu'il faut avant de la donner au lecteur (sinon il se fait
+     * refuser, et tout est à refaire).
      */
     suspend fun getStreamUrl(videoId: String, allowDirect: Boolean = true): String =
         withContext(Dispatchers.IO) {
             if (allowDirect) {
-                YouTubeDirect.resolve(videoId)?.streamUrl?.let { return@withContext it }
+                val direct = YouTubeDirect.resolve(videoId)
+                val directUrl = direct?.streamUrl
+                if (directUrl != null) {
+                    waitUntilAvailable(direct?.availableAtMs ?: 0L)
+                    return@withContext directUrl
+                }
             }
 
             val initOk = app.initializationDeferred.await()
             check(initOk) { "yt-dlp non initialisé" }
 
-            YouTubeClients.withFallback(videoId) { clients ->
+            val (url, availableAtMs) = YouTubeClients.withFallback(videoId) { clients ->
                 val request = YoutubeDLRequest("https://www.youtube.com/watch?v=$videoId")
                 request.addOption("-f", "bestaudio[ext=m4a]/bestaudio/best")
-                request.addOption("-g")
+                // Une ligne "<disponible à partir de (s, 0 = tout de suite)> <adresse>"
+                // (--print n'affiche que ça et ne télécharge rien)
+                request.addOption("--print", "%(available_at|0)s %(url)s")
                 request.addOption("--no-playlist")
                 request.addOption("--no-warnings")
                 request.addOption("--socket-timeout", "10")
                 request.addOption("--extractor-args", clients)
 
                 val response = YoutubeDL.getInstance().execute(request)
-                response.out.lineSequence()
+                val line = response.out.lineSequence()
                     .map { it.trim() }
-                    .firstOrNull { it.startsWith("http") }
+                    .firstOrNull { it.contains("http") }
                     ?: error("Aucune adresse de flux trouvée")
+                val streamUrl = line.substringAfter(' ').trim()
+                check(streamUrl.startsWith("http")) { "Aucune adresse de flux trouvée" }
+                val availableAt = line.substringBefore(' ').toDoubleOrNull()?.toLong() ?: 0L
+                streamUrl to availableAt * 1000L
             }
+            waitUntilAvailable(availableAtMs)
+            url
         }
+
+    /** Attend, si besoin, que YouTube accepte l'adresse (pub avant la vidéo). */
+    private suspend fun waitUntilAvailable(availableAtMs: Long) {
+        val waitMs = availableAtMs - System.currentTimeMillis()
+        if (waitMs > 0) delay(waitMs)
+    }
 
     suspend fun getPlaylistTracks(playlistUrl: String, maxResults: Int = 10): List<SearchResult> =
         withContext(Dispatchers.IO) {
@@ -136,7 +156,10 @@ class YtDlpRepository(private val app: MySoundApplication) {
     suspend fun getVideoInfo(videoId: String): VideoInfo =
         withContext(Dispatchers.IO) {
             YouTubeDirect.resolve(videoId)?.let { direct ->
-                return@withContext VideoInfo(direct.info, direct.streamUrl)
+                // Adresse gardée pour l'écoute seulement si elle est utilisable tout de suite
+                // (sinon l'écoute la redemandera et attendra la fin de la pub)
+                val usableNow = direct.availableAtMs <= System.currentTimeMillis()
+                return@withContext VideoInfo(direct.info, direct.streamUrl?.takeIf { usableNow })
             }
             runCatching { getVideoInfoWithYtDlp(videoId) }
                 .onFailure { Log.w(TAG, "yt-dlp n'a pas pu lire la vidéo $videoId", it) }
@@ -176,8 +199,10 @@ class YtDlpRepository(private val app: MySoundApplication) {
             response.out.lineSequence().map { it.trim() }.firstOrNull { it.startsWith("{") }
                 ?: error("Réponse vide de yt-dlp")
         )
-        val streamUrl = json.optString("url", "").takeIf { it.startsWith("http") }
-        if (streamUrl != null) YouTubeClients.rememberVisionos(videoId)
+        // Adresse gardée seulement si elle est utilisable tout de suite (pas de pub à attendre)
+        val availableAtMs = json.optLong("available_at", 0L) * 1000L
+        val streamUrl = json.optString("url", "")
+            .takeIf { it.startsWith("http") && availableAtMs <= System.currentTimeMillis() }
 
         return VideoInfo(
             SearchResult(
