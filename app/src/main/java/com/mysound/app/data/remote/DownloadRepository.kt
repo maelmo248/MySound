@@ -159,15 +159,22 @@ class DownloadRepository(private val context: Context) {
         try {
             val rawOutputTemplate = File(workDir, "${result.videoId}_raw.%(ext)s").absolutePath
 
-            // 1) yt-dlp télécharge le flux audio brut
-            val request = YoutubeDLRequest("https://www.youtube.com/watch?v=${result.videoId}")
-            request.addOption("-f", "bestaudio/best")
-            request.addOption("-o", rawOutputTemplate)
-            request.addOption("--socket-timeout", "20")
-            request.addOption("--extractor-args", "youtube:player_client=android")
+            // 1) yt-dlp télécharge le flux audio brut. Client android comme avant ; visionOS en
+            //    secours si YouTube ne donne aucun format à android (voir YouTubeClients).
+            YouTubeClients.withFallback(result.videoId) { clients ->
+                cleanTempFiles() // un essai précédent a pu laisser des morceaux
+                val request = YoutubeDLRequest("https://www.youtube.com/watch?v=${result.videoId}")
+                // visionOS donne l'audio seul : on prend le m4a (AAC), le plus sûr pour Media3
+                val format = if (clients == YouTubeClients.ANDROID) "bestaudio/best"
+                             else "bestaudio[ext=m4a]/bestaudio/best"
+                request.addOption("-f", format)
+                request.addOption("-o", rawOutputTemplate)
+                request.addOption("--socket-timeout", "20")
+                request.addOption("--extractor-args", clients)
 
-            YoutubeDL.getInstance().execute(request) { progress, _, _ ->
-                onProgress(progress * 0.6f) // 0-60% : téléchargement
+                YoutubeDL.getInstance().execute(request) { progress, _, _ ->
+                    onProgress(progress * 0.6f) // 0-60% : téléchargement
+                }
             }
 
             val rawFile = workDir.listFiles { f ->

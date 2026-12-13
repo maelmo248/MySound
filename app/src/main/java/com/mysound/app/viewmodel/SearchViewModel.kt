@@ -9,6 +9,7 @@ import com.mysound.app.data.remote.DownloadRepository
 import com.mysound.app.data.remote.SearchResult
 import com.mysound.app.data.remote.YtDlpRepository
 import com.mysound.app.player.AudioPlayerManager
+import com.mysound.app.util.AppMessages
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -79,21 +80,28 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
         viewModelScope.launch {
             // On lance la recherche
-            // Lien YouTube collé (répertorié OU non répertorié) : on va directement à la
-            // vidéo au lieu de lancer une recherche, sinon une vidéo non répertoriée
-            // n'apparaîtrait jamais dans les résultats.
-            val videoId = YtDlpRepository.extractVideoId(query)
+            // Lien YouTube collé (vidéo répertoriée OU non répertoriée) : on ouvre directement
+            // la vidéo, car une vidéo non répertoriée n'apparaît jamais dans une recherche.
+            val linkVideoId = YtDlpRepository.extractVideoId(query)
             runCatching {
-                if (videoId != null) listOf(ytDlpRepository.getVideoInfo(videoId))
-                else ytDlpRepository.search(query)
+                if (linkVideoId != null) {
+                    val info = ytDlpRepository.getVideoInfo(linkVideoId)
+                    // Adresse du flux déjà trouvée : l'écoute démarrera tout de suite
+                    info.streamUrl?.let { AudioPlayerManager.rememberStreamUrl(linkVideoId, it) }
+                    listOf(info.result)
+                } else {
+                    ytDlpRepository.search(query)
+                }
             }
                 .onSuccess {
                     _results.value = it
+                    if (it.isEmpty()) AppMessages.show(app, "Aucun résultat pour « $query »")
                 }
                 .onFailure {
                     // Log pour voir l'erreur dans la console si ça échoue
                     it.printStackTrace()
                     _results.value = emptyList()
+                    AppMessages.show(app, "La recherche a échoué. Vérifie ta connexion et réessaie.")
                 }
 
             // On insère l'historique

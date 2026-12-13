@@ -71,6 +71,11 @@ class AudioPlayerManager(private val context: Context) {
         private const val STREAM_URL_TTL_MS = 90 * 60 * 1000L
         private val streamUrlCache = ConcurrentHashMap<String, Pair<String, Long>>()
 
+        /** Adresse de flux déjà trouvée ailleurs (ex. ouverture d'un lien) : l'écoute sera instantanée. */
+        fun rememberStreamUrl(videoId: String, url: String) {
+            streamUrlCache[videoId] = url to System.currentTimeMillis()
+        }
+
         // Sauvegarde du mode aléatoire pour qu'il reste activé après fermeture de l'appli
         private const val PREFS_NAME = "mysound_player_prefs"
         private const val KEY_SHUFFLE_ENABLED = "shuffle_enabled"
@@ -268,8 +273,10 @@ class AudioPlayerManager(private val context: Context) {
                     // 2) Sinon : adresse du flux (cache, ou résolution par yt-dlp)
                     val cached = streamUrlCache[result.videoId]
                         ?.takeIf { System.currentTimeMillis() - it.second < STREAM_URL_TTL_MS }
+                    // 2e essai après une erreur de lecture (streamRetried) : on repasse par yt-dlp,
+                    // au cas où l'adresse donnée par la requête directe ne serait pas lisible.
                     val url = cached?.first
-                        ?: YtDlpRepository(app).getStreamUrl(result.videoId).also {
+                        ?: YtDlpRepository(app).getStreamUrl(result.videoId, allowDirect = !streamRetried).also {
                             streamUrlCache[result.videoId] = it to System.currentTimeMillis()
                         }
                     item = streamSong.copy(filePath = url).toMediaItem()

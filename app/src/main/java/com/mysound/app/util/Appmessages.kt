@@ -45,6 +45,9 @@ object AppMessages {
             "not a bot" in details || "sign in to confirm" in details ->
                 "YouTube demande une vérification anti-robot. Réessayez plus tard."
 
+            "requested format is not available" in details || "no video formats" in details ->
+                "YouTube ne propose aucun format audio pour cette vidéo pour le moment. Réessayez plus tard."
+
             "private video" in details || "video unavailable" in details ||
                     "has been removed" in details || "not available" in details ||
                     "copyright" in details ->

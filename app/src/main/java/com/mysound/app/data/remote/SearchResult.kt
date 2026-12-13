@@ -10,3 +10,9 @@ data class SearchResult(
     // d'origine, utilisée pour le téléchargement et la lecture.
     val localThumbnailPath: String? = null
 )
+
+/** Vidéo ouverte par son lien : ses infos + l'adresse du flux audio si déjà trouvée. */
+data class VideoInfo(
+    val result: SearchResult,
+    val streamUrl: String?
+)
