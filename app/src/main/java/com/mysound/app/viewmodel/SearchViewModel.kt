@@ -79,7 +79,14 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
         viewModelScope.launch {
             // On lance la recherche
-            runCatching { ytDlpRepository.search(query) }
+            // Lien YouTube collé (répertorié OU non répertorié) : on va directement à la
+            // vidéo au lieu de lancer une recherche, sinon une vidéo non répertoriée
+            // n'apparaîtrait jamais dans les résultats.
+            val videoId = YtDlpRepository.extractVideoId(query)
+            runCatching {
+                if (videoId != null) listOf(ytDlpRepository.getVideoInfo(videoId))
+                else ytDlpRepository.search(query)
+            }
                 .onSuccess {
                     _results.value = it
                 }

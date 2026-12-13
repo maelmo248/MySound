@@ -108,6 +108,70 @@ class YtDlpRepository(private val app: MySoundApplication) {
             }
         }
 
+    /**
+     * Infos d'UNE vidéo à partir de son videoId : marche aussi pour les vidéos NON
+     * RÉPERTORIÉES, qui n'apparaissent jamais dans une recherche YouTube mais restent
+     * accessibles par leur lien. Rien n'est téléchargé ici (--skip-download).
+     */
+    suspend fun getVideoInfo(videoId: String): SearchResult =
+        withContext(Dispatchers.IO) {
+            val initOk = app.initializationDeferred.await()
+            check(initOk) { "yt-dlp non initialisé" }
+
+            val request = YoutubeDLRequest("https://www.youtube.com/watch?v=$videoId")
+            request.addOption("--dump-single-json")
+            request.addOption("--skip-download")
+            request.addOption("--no-playlist")
+            request.addOption("--no-warnings")
+            request.addOption("--socket-timeout", "15")
+            request.addOption("--extractor-args", "youtube:player_client=android")
+
+            val response = YoutubeDL.getInstance().execute(request)
+            val json = JSONObject(response.out)
+            SearchResult(
+                videoId = json.optString("id", videoId),
+                title = json.optString("title", "Titre inconnu"),
+                uploader = json.optString("uploader", json.optString("channel", "")),
+                thumbnailUrl = extractBestThumbnail(json),
+                durationSeconds = json.optDouble("duration", 0.0).toInt()
+            )
+        }
+
+    companion object {
+        private val VIDEO_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
+
+        /**
+         * Si [input] est un lien YouTube, renvoie le videoId (11 caractères), sinon null.
+         * Gère : youtube.com/watch?v=, m.youtube.com, music.youtube.com, youtu.be/,
+         * /shorts/, /embed/, /live/, /v/ (avec ou sans https://, avec ou sans &list=, &t=...).
+         */
+        fun extractVideoId(input: String): String? {
+            val text = input.trim()
+            if (text.isEmpty() || text.contains(' ')) return null
+            val withScheme = if (text.startsWith("http://") || text.startsWith("https://")) text
+                             else "https://$text"
+            val uri = runCatching { java.net.URI(withScheme) }.getOrNull() ?: return null
+            val host = uri.host?.lowercase()?.removePrefix("www.") ?: return null
+            val segments = uri.path.orEmpty().split('/').filter { it.isNotEmpty() }
+
+            val candidate = when {
+                host == "youtu.be" -> segments.firstOrNull()
+                host == "youtube.com" || host.endsWith(".youtube.com") ||
+                    host == "youtube-nocookie.com" -> when {
+                    segments.firstOrNull() == "watch" ->
+                        uri.rawQuery.orEmpty().split('&')
+                            .map { it.split('=', limit = 2) }
+                            .firstOrNull { it.size == 2 && it[0] == "v" }?.get(1)
+                    segments.size >= 2 && segments[0] in setOf("shorts", "embed", "live", "v") ->
+                        segments[1]
+                    else -> null
+                }
+                else -> null
+            }
+            return candidate?.takeIf { VIDEO_ID_REGEX.matches(it) }
+        }
+    }
+
     private fun extractBestThumbnail(json: JSONObject): String? {
         json.optString("thumbnail", "").takeIf { it.isNotBlank() }?.let { return it }
         val thumbnails = json.optJSONArray("thumbnails") ?: return null
