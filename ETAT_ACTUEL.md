@@ -48,6 +48,19 @@ yt-dlp, avec visionOS (`bestaudio[ext=m4a]/bestaudio/best`), puis android en sec
 
 ---
 
+### Lecture aléatoire et aperçu « À suivre » (`player/AudioPlayerManager.kt`)
+- La file aléatoire est calculée à l'avance : la musique choisie, puis toutes les autres de la liste, mélangées. Quand il reste moins de 3 musiques, un nouveau tour mélangé est ajouté (les musiques restantes de l'ancien tour vont à la fin du nouveau).
+- `upNext` (StateFlow) donne les 3 prochaines musiques de la file. Il est mis à jour à chaque changement de musique ou de file, et vide quand l'aléatoire est désactivé.
+- `playUpNext(song)` : déplace la musique juste après celle en cours, puis la lance.
+- Affichage : `UpNextPreview` dans `ui/components/PlayerComponents.kt`, sous les boutons du lecteur plein écran.
+
+### Compilation automatique (`.github/workflows/build-apk.yml`)
+- À chaque push sur `dev` ou `master` (ou à la main dans l'onglet Actions), GitHub compile l'APK debug avec Java 21.
+- L'APK est joint à la compilation (Artifacts) et publié dans la pré-version `build-<branche>`, remplacée à chaque fois. La mise à jour intégrée de l'app lit `/releases/latest`, qui ignore les pré-versions.
+- **Signature :** si le secret `DEBUG_KEYSTORE_BASE64` contient le `debug.keystore` d'Android Studio (en base64), l'APK s'installe par-dessus l'app. Sinon, il faut désinstaller l'app avant de l'installer.
+
+---
+
 ## Durée de vie et maintenance
 
 > **Marche à suivre complète : [`MAINTENANCE_ECOUTE.md`](MAINTENANCE_ECOUTE.md).**

@@ -1,5 +1,13 @@
 # Historique des versions de MySound
 
+## En cours (branche dev) — 15 décembre 2026
+
+### Ajouté
+- **Aperçu « À suivre » en lecture aléatoire.** Dans le lecteur plein écran, les 3 prochaines musiques s'affichent sous les boutons (pochette + titre). Un appui lance la musique tout de suite ; celles qu'on saute restent à venir dans la file.
+- **Le nouveau tour aléatoire est préparé un peu plus tôt** (quand il reste moins de 3 musiques), pour que l'aperçu soit toujours plein. Les musiques restantes de l'ancien tour passent à la fin du nouveau : aucune ne repasse juste après.
+- **Compilation automatique sur GitHub** (`.github/workflows/build-apk.yml`) : à chaque push sur `dev` ou `master`, GitHub compile l'APK debug. Il est dans l'onglet Actions (Artifacts) et dans la pré-version `build-<branche>`. Les pré-versions ne déclenchent pas la mise à jour intégrée de l'app.
+- **Fichiers modifiés :** `AudioPlayerManager.kt`, `PlayerViewModel.kt`, `PlayerComponents.kt`.
+
 ## 1.2.1 — 13 décembre 2026
 
 ### Réglé

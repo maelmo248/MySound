@@ -152,6 +152,8 @@ fun FullScreenPlayer(song: SongEntity, playerViewModel: PlayerViewModel) {
     val duration by playerViewModel.duration.collectAsState()
     val isShuffleEnabled by playerViewModel.isShuffleEnabled.collectAsState()
     val isLoopEnabled by playerViewModel.isLoopEnabled.collectAsState()
+    val upNext by playerViewModel.upNext.collectAsState()
+    val showUpNext = isShuffleEnabled && upNext.isNotEmpty()
 
     Column(
         modifier = Modifier
@@ -203,7 +205,8 @@ fun FullScreenPlayer(song: SongEntity, playerViewModel: PlayerViewModel) {
         Spacer(modifier = Modifier.weight(0.6f))
 
         // Illustration centrale de la musique (agrandie légèrement : ~72% de la
-        // largeur au lieu de 62% précédemment)
+        // largeur au lieu de 62% précédemment). Un peu plus petite quand l'aperçu
+        // « À suivre » est affiché, pour que tout tienne à l'écran.
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center
@@ -213,7 +216,7 @@ fun FullScreenPlayer(song: SongEntity, playerViewModel: PlayerViewModel) {
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .fillMaxWidth(0.72f)
+                    .fillMaxWidth(if (showUpNext) 0.6f else 0.72f)
                     .aspectRatio(1f)
                     .clip(RoundedCornerShape(24.dp))
                     .background(Color.DarkGray)
@@ -317,7 +320,72 @@ fun FullScreenPlayer(song: SongEntity, playerViewModel: PlayerViewModel) {
             }
         }
 
+        // Aperçu des prochaines musiques (uniquement en lecture aléatoire)
+        if (showUpNext) {
+            Spacer(modifier = Modifier.height(20.dp))
+            UpNextPreview(
+                songs = upNext,
+                onSongClick = { playerViewModel.playUpNext(it) }
+            )
+        }
+
         Spacer(modifier = Modifier.weight(0.5f))
+    }
+}
+
+/**
+ * « À suivre » : les prochaines musiques de la lecture aléatoire, côte à côte
+ * (pochette + titre). Un appui lance la musique tout de suite.
+ */
+@Composable
+private fun UpNextPreview(songs: List<SongEntity>, onSongClick: (SongEntity) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "À suivre",
+            color = Color.LightGray,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            songs.forEach { next ->
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSongClick(next) }
+                        .padding(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    AsyncImage(
+                        model = next.thumbnailPath ?: next.filePath,
+                        contentDescription = "Lire ${next.title}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.DarkGray)
+                    )
+                    Text(
+                        text = next.title,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
+            // Moins de 3 musiques à venir : on garde la même largeur de case
+            repeat(3 - songs.size.coerceAtMost(3)) {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+        }
     }
 }
 

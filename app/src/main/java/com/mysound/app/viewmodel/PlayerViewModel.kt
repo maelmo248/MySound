@@ -33,6 +33,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // Lecture aléatoire (état partagé par toute l'appli)
     val isShuffleEnabled: StateFlow<Boolean> = AudioPlayerManager.shuffleEnabled
 
+    // Aperçu « À suivre » : prochaines musiques de la lecture aléatoire
+    val upNext: StateFlow<List<SongEntity>> = AudioPlayerManager.upNext
+
     // Lecture en boucle de la musique en cours (état partagé par toute l'appli)
     val isLoopEnabled: StateFlow<Boolean> = AudioPlayerManager.loopEnabled
 
@@ -50,6 +53,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // Bouton "Play" d'une liste (bibliothèque ou playlist) : respecte le mode aléatoire
     fun playAll(songs: List<SongEntity>) = playerManager.playAll(songs)
     fun toggleShuffle() = playerManager.toggleShuffle()
+    fun playUpNext(song: SongEntity) = playerManager.playUpNext(song)
     fun toggleLoop() = playerManager.toggleLoop()
 
     fun togglePlayPause() = playerManager.togglePlayPause()

@@ -10,6 +10,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
@@ -53,6 +54,13 @@ class AudioPlayerManager(private val context: Context) {
 
         private val _shuffleEnabled = MutableStateFlow(false)
         val shuffleEnabled: StateFlow<Boolean> = _shuffleEnabled.asStateFlow()
+
+        // Aperçu « À suivre » : les prochaines musiques de la file aléatoire, dans l'ordre
+        // où elles vont passer. Vide quand l'aléatoire est désactivé (ou pour une radio /
+        // une écoute seule).
+        private const val UP_NEXT_COUNT = 3
+        private val _upNext = MutableStateFlow<List<SongEntity>>(emptyList())
+        val upNext: StateFlow<List<SongEntity>> = _upNext.asStateFlow()
 
         // Lecture en boucle : quand elle est activée, la musique en cours se répète indéfiniment
         private val _loopEnabled = MutableStateFlow(false)
@@ -132,6 +140,13 @@ class AudioPlayerManager(private val context: Context) {
                     if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
                         extendShuffleQueueIfNeeded(readyController)
                     }
+                    updateUpNext(readyController)
+                }
+
+                // La file a changé (nouvelle liste, aléatoire activé/désactivé, nouveau tour
+                // ajouté…) : on remet à jour l'aperçu « À suivre ».
+                override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                    updateUpNext(readyController)
                 }
 
                 // Affiche clairement pourquoi la lecture échoue (flux mort, timeout,
@@ -360,6 +375,7 @@ class AudioPlayerManager(private val context: Context) {
         prefs.edit().putBoolean(KEY_SHUFFLE_ENABLED, enabled).apply()
         runWithController { controller ->
             if (enabled) shuffleRemainingQueue(controller) else restoreOrderedQueue(controller)
+            updateUpNext(controller)
         }
     }
 
@@ -401,23 +417,73 @@ class AudioPlayerManager(private val context: Context) {
         if (after.isNotEmpty()) c.addMediaItems(after.map { it.toMediaItem() })
     }
 
-    // Quand on arrive sur la DERNIÈRE musique de la file aléatoire, on ajoute à la suite
-    // un nouveau tour complet (toutes les autres musiques, remélangées). Ainsi :
+    // Quand on arrive près de la fin de la file aléatoire, on ajoute à la suite un nouveau
+    // tour complet (toutes les autres musiques, remélangées). Ainsi :
     //  - la même musique n'est jamais jouée deux fois d'affilée ;
     //  - chaque tour rejoue toutes les musiques une seule fois, dans un nouvel ordre ;
     //  - on ne boucle jamais sur le même ordre (pas de retour à l'index 0).
     // On garde la musique précédente dans la file pour que le bouton "précédent" marche.
+    //
+    // Le nouveau tour est ajouté dès qu'il reste moins de UP_NEXT_COUNT musiques, pour que
+    // l'aperçu « À suivre » soit toujours plein. Les musiques encore à venir de l'ancien
+    // tour sont placées à la FIN du nouveau tour : aucune musique ne repasse peu après.
+    // Pour une toute petite liste, on garde l'ancien fonctionnement (dernière musique).
     private fun extendShuffleQueueIfNeeded(c: MediaController) {
         if (!_shuffleEnabled.value) return
         val count = c.mediaItemCount
         if (count <= 1) return
         val index = c.currentMediaItemIndex
-        if (index != count - 1) return
+        val remaining = count - 1 - index
+        val threshold = if (baseList.size > UP_NEXT_COUNT + 1) UP_NEXT_COUNT else 1
+        if (remaining >= threshold) return
         val currentId = c.currentMediaItem?.mediaId ?: return
-        val nextRound = baseList.filter { it.id.toString() != currentId }.shuffled()
+        val tailIds = (index until count).map { c.getMediaItemAt(it).mediaId }.toSet()
+        val fresh = baseList.filter { it.id.toString() !in tailIds }.shuffled()
+        val later = baseList.filter {
+            val id = it.id.toString()
+            id in tailIds && id != currentId
+        }.shuffled()
+        val nextRound = fresh + later
         if (nextRound.isEmpty()) return
         if (index > 1) c.removeMediaItems(0, index - 1) // évite que la file grossisse à l'infini
         c.addMediaItems(nextRound.map { it.toMediaItem() })
+    }
+
+    // Calcule l'aperçu « À suivre » à partir de la file réelle du lecteur.
+    private fun updateUpNext(c: MediaController) {
+        val count = c.mediaItemCount
+        val index = c.currentMediaItemIndex
+        if (!_shuffleEnabled.value || count <= 1 || index !in 0 until count) {
+            _upNext.value = emptyList()
+            return
+        }
+        val byId = sharedPlaylist.associateBy { it.id.toString() }
+        val currentId = c.currentMediaItem?.mediaId
+        val next = mutableListOf<SongEntity>()
+        var i = index + 1
+        while (i < count && next.size < UP_NEXT_COUNT) {
+            val id = c.getMediaItemAt(i).mediaId
+            if (id != currentId) byId[id]?.let { next.add(it) }
+            i++
+        }
+        _upNext.value = next
+    }
+
+    /**
+     * Appui sur une musique de l'aperçu « À suivre » : elle est jouée tout de suite.
+     * Elle est d'abord déplacée juste après la musique en cours, pour que celles qu'on
+     * saute restent à venir dans la file (elles ne sont pas perdues pour ce tour).
+     */
+    fun playUpNext(song: SongEntity) {
+        runWithController { c ->
+            val id = song.id.toString()
+            val current = c.currentMediaItemIndex
+            val target = (current + 1 until c.mediaItemCount)
+                .firstOrNull { c.getMediaItemAt(it).mediaId == id } ?: return@runWithController
+            if (target != current + 1) c.moveMediaItem(target, current + 1)
+            c.seekTo(current + 1, 0L)
+            if (!c.isPlaying) c.play()
+        }
     }
 
     fun playRadio(radioName: String, streamUrl: String, logoUrl: String) {
