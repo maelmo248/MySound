@@ -33,4 +33,11 @@ interface SongDao {
     // "en trop" présents dans Musique/MySound mais absents de la base)
     @Query("SELECT filePath FROM songs")
     suspend fun getAllFilePaths(): List<String>
+
+    // Toute la bibliothèque, lue une seule fois (sert à la récupération des musiques)
+    @Query("SELECT * FROM songs")
+    suspend fun getAllSongsOnce(): List<SongEntity>
+
+    @Query("SELECT COUNT(*) FROM songs")
+    suspend fun count(): Int
 }

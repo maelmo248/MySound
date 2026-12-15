@@ -15,6 +15,11 @@ android {
         targetSdk = 34
         versionCode = 3
         versionName = "1.2.1"
+        // Compilation automatique sur GitHub : « -PversionSuffix=-dev.12 » donne « 1.2.1-dev.12 »,
+        // pour savoir quelle compilation est installée (Paramètres > Mode développeur).
+        (project.findProperty("versionSuffix") as String?)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { versionNameSuffix = it }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

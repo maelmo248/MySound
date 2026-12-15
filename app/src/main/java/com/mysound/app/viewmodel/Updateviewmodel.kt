@@ -65,13 +65,25 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
                 val file = repository.downloadApk(info) { progress ->
                     _state.value = UpdateState.Downloading(info, progress)
                 }
+                if (repository.isOlderThanInstalled(file) == true) {
+                    file.delete()
+                    _state.value = UpdateState.Error(
+                        info,
+                        "Cette version est plus ancienne que celle installée : Android refuse de " +
+                                "l'installer par-dessus. Pour y revenir, désinstalle MySound puis installe " +
+                                "cette version. Tes musiques restent dans le dossier MySound et pourront être " +
+                                "récupérées au démarrage."
+                    )
+                    return@launch
+                }
                 if (repository.hasSameSignature(file) == false) {
                     file.delete()
                     _state.value = UpdateState.Error(
                         info,
                         "Cette version n'est pas signée avec la même clé que ton appli installée, " +
                                 "Android refuserait la mise à jour. Désinstalle MySound puis installe " +
-                                "la nouvelle version manuellement (tu perdras tes données)."
+                                "la nouvelle version manuellement. Tes musiques restent dans le dossier " +
+                                "MySound et pourront être récupérées au démarrage (les playlists seront perdues)."
                     )
                     return@launch
                 }
@@ -83,6 +95,17 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
                 _state.value = UpdateState.Error(info, e.message ?: "Le téléchargement a échoué.")
             }
         }
+    }
+
+    /**
+     * Mode développeur : installe une version choisie dans la liste des versions GitHub
+     * (même fenêtre que la mise à jour : téléchargement, vérifications, installation).
+     */
+    fun installVersion(info: UpdateInfo) {
+        if (_state.value is UpdateState.Downloading) return
+        downloadJob?.cancel()
+        _state.value = UpdateState.Available(info)
+        startUpdate()
     }
 
     /** Bouton "Installer" (si l'écran d'installation d'Android a été fermé) */

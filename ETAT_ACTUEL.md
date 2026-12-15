@@ -55,9 +55,21 @@ yt-dlp, avec visionOS (`bestaudio[ext=m4a]/bestaudio/best`), puis android en sec
 - Affichage : `UpNextPreview` dans `ui/components/PlayerComponents.kt`, sous les boutons du lecteur plein écran.
 
 ### Compilation automatique (`.github/workflows/build-apk.yml`)
-- À chaque push sur `dev` ou `master` (ou à la main dans l'onglet Actions), GitHub compile l'APK debug avec Java 21.
+- À chaque push sur `dev` ou `master` (ou à la main dans l'onglet Actions), GitHub compile l'APK debug avec Java 21. Sa version est `<versionName>-<branche>.<n° de compilation>` (ex. `1.2.1-dev.12`), via `-PversionSuffix`.
 - L'APK est joint à la compilation (Artifacts) et publié dans la pré-version `build-<branche>`, remplacée à chaque fois. La mise à jour intégrée de l'app lit `/releases/latest`, qui ignore les pré-versions.
 - **Signature :** si le secret `DEBUG_KEYSTORE_BASE64` contient le `debug.keystore` d'Android Studio (en base64), l'APK s'installe par-dessus l'app. Sinon, il faut désinstaller l'app avant de l'installer.
+
+### Récupération des musiques (`util/MusicRecovery.kt`)
+- Les musiques sont enregistrées dans le dossier **public** Musique/MySound (MediaStore) : il survit à une désinstallation, contrairement à la bibliothèque (base Room) et aux pochettes (`files/covers`).
+- `findRecoverable` cherche, sur **tous les stockages**, l'audio dont le chemin contient un dossier `MySound` (casse ignorée), absent de la bibliothèque. Titre, artiste et durée viennent des tags du fichier (sinon du nom « Artiste - Titre [videoId].m4a »). Même musique trouvée deux fois, ou déjà dans la bibliothèque = **doublon** (décoché par défaut ; on garde coché le fichier du stockage interne, puis le plus gros).
+- `import` recrée les `SongEntity` : `videoId` lu dans le nom du fichier, sinon `local_<empreinte>` ; la pochette est extraite du fichier.
+- Fenêtre : `ui/components/MusicRecoveryDialog.kt` (`MusicRecoveryHost`, placé dans `MainActivity`). Proposée au démarrage si la bibliothèque est vide ; bouton dans Paramètres > Stockage.
+- Depuis décembre 2026, le nom des fichiers téléchargés finit par ` [videoId]`.
+
+### Mode développeur (`ui/screens/DeveloperSection.kt`)
+- Interrupteur dans les Paramètres (`util/DeveloperSettings.kt`). Activé, il liste toutes les releases GitHub (`UpdateRepository.listReleases`, API `/releases`, pré-versions comprises) : compilations automatiques (`build-<branche>`) puis versions officielles.
+- « Installer » passe par la fenêtre de mise à jour existante (`UpdateViewModel.installVersion`) : téléchargement, vérification de la taille, de l'empreinte, de la signature et du **versionCode** (Android refuse une version plus ancienne par-dessus une plus récente).
+- La mise à jour automatique au démarrage lit `/releases/latest`, qui ignore les pré-versions : elle ne propose que les versions officielles.
 
 ---
 

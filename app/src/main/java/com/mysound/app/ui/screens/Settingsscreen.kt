@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.mysound.app.ui.components.activityRecoveryViewModel
 import com.mysound.app.ui.theme.BlueAccent
 import com.mysound.app.util.DisplaySettings
 import com.mysound.app.util.FeedbackSender
@@ -65,6 +66,10 @@ fun SettingsScreen(onBack: () -> Unit) {
     var isSending by remember { mutableStateOf(false) }
     var isSent by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    // ---------- Récupération des musiques (fenêtre affichée par MusicRecoveryHost) ----------
+    val recoveryViewModel = activityRecoveryViewModel()
+    val recoveryState by recoveryViewModel.state.collectAsState()
 
     // ---------- Nettoyage des fichiers audio "en trop" ----------
     val storageViewModel: StorageViewModel = viewModel()
@@ -250,8 +255,36 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
+                        text = "Remet dans la bibliothèque les musiques déjà présentes dans le dossier " +
+                                "MySound du téléphone (par exemple après avoir réinstallé l'appli).",
+                        color = Color.Gray,
+                        fontSize = 14.sp
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Button(
+                        onClick = { recoveryViewModel.scanFromSettings() },
+                        enabled = !recoveryState.isScanning,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BlueAccent,
+                            contentColor = Color.Black
+                        )
+                    ) {
+                        if (recoveryState.isScanning) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.Black
+                            )
+                        } else {
+                            Text("Récupérer mes musiques")
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(20.dp))
+                    Text(
                         text = "Recherche les fichiers audio du dossier Musique/MySound qui ne sont plus " +
-                                "dans la bibliothèque (par exemple d'anciennes musiques supprimées) pour les effacer.",
+                                "dans la bibliothèque (par exemple d'anciennes musiques supprimées) pour les effacer.\n" +
+                                "Attention : après une réinstallation, récupère d'abord tes musiques, sinon elles " +
+                                "seraient toutes considérées comme en trop.",
                         color = Color.Gray,
                         fontSize = 14.sp
                     )
@@ -271,6 +304,11 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // ---------- Mode développeur ----------
+            DeveloperSection()
 
             Spacer(modifier = Modifier.height(16.dp))
 

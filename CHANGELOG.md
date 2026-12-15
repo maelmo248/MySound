@@ -6,7 +6,11 @@
 - **Aperçu « À suivre » en lecture aléatoire.** Dans le lecteur plein écran, les 3 prochaines musiques s'affichent sous les boutons (pochette + titre). Un appui lance la musique tout de suite ; celles qu'on saute restent à venir dans la file.
 - **Le nouveau tour aléatoire est préparé un peu plus tôt** (quand il reste moins de 3 musiques), pour que l'aperçu soit toujours plein. Les musiques restantes de l'ancien tour passent à la fin du nouveau : aucune ne repasse juste après.
 - **Compilation automatique sur GitHub** (`.github/workflows/build-apk.yml`) : à chaque push sur `dev` ou `master`, GitHub compile l'APK debug. Il est dans l'onglet Actions (Artifacts) et dans la pré-version `build-<branche>`. Les pré-versions ne déclenchent pas la mise à jour intégrée de l'app.
-- **Fichiers modifiés :** `AudioPlayerManager.kt`, `PlayerViewModel.kt`, `PlayerComponents.kt`.
+- **Récupérer ses musiques après une réinstallation.** Les fichiers restent dans le dossier MySound du téléphone ; seule la bibliothèque était perdue. Au démarrage, si la bibliothèque est vide, l'app propose de les remettre (liste à cocher, tout coché sauf les doublons). Aussi disponible dans Paramètres > Stockage > « Récupérer mes musiques ». Tous les dossiers nommés MySound sont parcourus (stockage interne et carte SD) ; une musique présente deux fois est signalée comme doublon. Les playlists, elles, ne sont pas récupérables.
+- **Identifiant YouTube dans le nom des fichiers** téléchargés (« Artiste - Titre [videoId].m4a ») : une future récupération retrouvera la vidéo exacte.
+- **Mode développeur** (Paramètres) : liste toutes les versions publiées sur GitHub (versions officielles et compilations automatiques des branches) et permet de les installer. Une version plus ancienne que celle installée est refusée par Android (il faut désinstaller d'abord).
+- **Numéro de compilation :** les APK compilés par GitHub portent une version du type `1.2.1-dev.12`, affichée dans les Paramètres.
+- **Fichiers :** modifiés `AudioPlayerManager.kt`, `PlayerViewModel.kt`, `PlayerComponents.kt`, `DownloadRepository.kt`, `SongDao.kt`, `Updaterepository.kt`, `Updateviewmodel.kt`, `Updatedialog.kt`, `Settingsscreen.kt`, `MainActivity.kt`, `app/build.gradle.kts` ; nouveaux `util/MusicRecovery.kt`, `viewmodel/MusicRecoveryViewModel.kt`, `ui/components/MusicRecoveryDialog.kt`, `util/DeveloperSettings.kt`, `ui/screens/DeveloperSection.kt`.
 
 ## 1.2.1 — 13 décembre 2026
 

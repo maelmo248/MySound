@@ -53,15 +53,24 @@ jobs:
             echo "::warning::Secret DEBUG_KEYSTORE_BASE64 absent : l'APK est signé avec une clé de test GitHub (désinstaller l'app avant de l'installer)."
           fi
 
+      - name: Numéro de version de cette compilation
+        run: |
+          BASE=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          BRANCH=$(echo "$GITHUB_REF_NAME" | tr -cd 'A-Za-z')
+          SUFFIX="-${BRANCH}.${GITHUB_RUN_NUMBER}"
+          echo "SUFFIX=$SUFFIX" >> "$GITHUB_ENV"
+          echo "APP_VERSION=${BASE}${SUFFIX}" >> "$GITHUB_ENV"
+          echo "Version : ${BASE}${SUFFIX}"
+
       - name: Compiler l'APK (debug)
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew assembleDebug -PversionSuffix="$SUFFIX" --stacktrace
 
       - name: Nommer l'APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/debug/app-debug.apk "out/MySound-${GITHUB_REF_NAME}-${GITHUB_SHA::7}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "out/MySound-${APP_VERSION}.apk"
           ls -l out
 
       - name: Joindre l'APK à la compilation (Artifacts)
@@ -76,8 +85,11 @@ jobs:
         run: |
           TAG="build-${GITHUB_REF_NAME}"
           gh release delete "$TAG" --yes --cleanup-tag || true
+          SUBJECT=$(git log -1 --format=%s)
+          printf '%s\n\nAPK debug compilé automatiquement depuis le commit %s de la branche %s (version %s). Ce n'"'"'est pas une version officielle.\n' \
+            "$SUBJECT" "$GITHUB_SHA" "$GITHUB_REF_NAME" "$APP_VERSION" > notes.md
           gh release create "$TAG" out/*.apk \
             --prerelease \
             --target "$GITHUB_SHA" \
-            --title "Compilation automatique (${GITHUB_REF_NAME})" \
-            --notes "APK debug compilé automatiquement depuis le commit ${GITHUB_SHA} de la branche ${GITHUB_REF_NAME}. Ce n'est pas une version officielle."
+            --title "MySound ${APP_VERSION} (${GITHUB_REF_NAME})" \
+            --notes-file notes.md
