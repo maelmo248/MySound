@@ -1,10 +1,19 @@
-# MySound — état actuel (version 1.2.1)
+# MySound — état actuel (version 1.3)
 
-_Mise à jour : 13 décembre 2026 · version **1.2.1** (versionCode 3)._
+_Mise à jour : 15 décembre 2026 · version **1.3** (versionCode 4)._
+
+## Ce qui change dans la v1.3
+
+- **« À suivre » en lecture aléatoire** : ligne discrète au-dessus des boutons, panneau des 3 prochaines musiques ; option dans Paramètres > Personnalisation.
+- **Récupération des musiques** après une réinstallation (proposée au démarrage si la bibliothèque est vide, ou Paramètres > Stockage).
+- **Mode développeur** : installer n'importe quelle version publiée sur GitHub.
+- **Compilation automatique** de l'APK sur GitHub (branches `dev` / `master` et étiquettes `vX.Y`).
+
+Détails ci-dessous et dans `CHANGELOG.md`.
 
 ---
 
-## Ce qui change par rapport à la v1.2
+## Rappel : ce qui a changé dans la v1.2.1
 
 - **Écoute (aperçu) quasi instantanée.** Elle prenait 15 à 28 s ; elle démarre maintenant presque tout de suite. Ça vaut pour le Top, la recherche et les liens.
 - **Recherche par lien YouTube, vidéo répertoriée ou non.** Coller un lien dans la barre de recherche ouvre directement la vidéo. Ça marche avec `youtube.com/watch?v=`, `youtu.be/`, `m.youtube.com`, `music.youtube.com`, `/shorts/`, `/live/` et `/embed/`, avec ou sans `https://` et avec des paramètres comme `&list=`, `&t=` ou `?si=`.

@@ -1,6 +1,8 @@
 # Compilation automatique de l'APK MySound sur GitHub.
 #
 # - Se lance à chaque push sur `dev` ou `master`, ou à la main (onglet Actions > « Run workflow »).
+# - Version officielle : pousser une étiquette `vX.Y` (égale au versionName de app/build.gradle.kts)
+#   compile l'APK et crée la release « MySound X.Y » avec les notes de .github/release-notes/vX.Y.md.
 # - L'APK (debug) est disponible :
 #     * dans l'onglet Actions, section « Artifacts » de la compilation ;
 #     * dans la pré-version « build-<branche> » (page Releases), remplacée à chaque compilation.
@@ -16,6 +18,7 @@ name: Compilation APK
 on:
   push:
     branches: [dev, master]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -46,6 +49,10 @@ jobs:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+              echo "::error::Une version officielle doit être signée avec la clé habituelle : secret DEBUG_KEYSTORE_BASE64 manquant."
+              exit 1
+            fi
             echo "::warning::Secret DEBUG_KEYSTORE_BASE64 absent : l'APK est signé avec une clé de test GitHub (désinstaller l'app avant de l'installer)."
             echo "SIGNING_ARGS=" >> "$GITHUB_ENV"
             exit 0
@@ -67,8 +74,18 @@ jobs:
       - name: Numéro de version de cette compilation
         run: |
           BASE=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
-          BRANCH=$(echo "$GITHUB_REF_NAME" | tr -cd 'A-Za-z')
-          SUFFIX="-${BRANCH}.${GITHUB_RUN_NUMBER}"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            # Version officielle : l'étiquette doit correspondre au versionName (v1.3 <-> 1.3)
+            if [ "$GITHUB_REF_NAME" != "v$BASE" ]; then
+              echo "::error::L'étiquette $GITHUB_REF_NAME ne correspond pas au versionName $BASE (attendu : v$BASE)."
+              exit 1
+            fi
+            SUFFIX=""
+          else
+            BRANCH=$(echo "$GITHUB_REF_NAME" | tr -cd 'A-Za-z')
+            SUFFIX="-${BRANCH}.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "BASE_VERSION=$BASE" >> "$GITHUB_ENV"
           echo "SUFFIX=$SUFFIX" >> "$GITHUB_ENV"
           echo "APP_VERSION=${BASE}${SUFFIX}" >> "$GITHUB_ENV"
           echo "Version : ${BASE}${SUFFIX}"
@@ -91,6 +108,7 @@ jobs:
           path: out/*.apk
 
       - name: Publier l'APK dans la pré-version build-${{ github.ref_name }}
+        if: github.ref_type == 'branch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -104,3 +122,19 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "MySound ${APP_VERSION} (${GITHUB_REF_NAME})" \
             --notes-file notes.md
+
+      - name: Publier la version officielle ${{ github.ref_name }}
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES=".github/release-notes/${GITHUB_REF_NAME}.md"
+          if [ ! -f "$NOTES" ]; then
+            echo "::error::Notes de version introuvables : $NOTES"
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" out/*.apk \
+            --verify-tag \
+            --latest \
+            --title "MySound ${BASE_VERSION}" \
+            --notes-file "$NOTES"
