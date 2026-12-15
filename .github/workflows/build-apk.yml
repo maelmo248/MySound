@@ -45,13 +45,24 @@ jobs:
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            mkdir -p ~/.android
-            echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > ~/.android/debug.keystore
-            echo "Clé debug personnelle utilisée."
-          else
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
             echo "::warning::Secret DEBUG_KEYSTORE_BASE64 absent : l'APK est signé avec une clé de test GitHub (désinstaller l'app avant de l'installer)."
+            echo "SIGNING_ARGS=" >> "$GITHUB_ENV"
+            exit 0
           fi
+          KEYSTORE="$RUNNER_TEMP/mysound-debug.keystore"
+          # tr enlève les retours à la ligne / espaces éventuels (copie depuis PowerShell)
+          echo "$DEBUG_KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$KEYSTORE"
+          # Vérifie que c'est bien la clé debug d'Android Studio (mot de passe « android »)
+          if ! keytool -list -v -keystore "$KEYSTORE" -storepass android -alias androiddebugkey > "$RUNNER_TEMP/key.txt" 2>&1; then
+            cat "$RUNNER_TEMP/key.txt"
+            echo "::error::Le secret DEBUG_KEYSTORE_BASE64 ne contient pas une clé debug Android valide."
+            exit 1
+          fi
+          echo "Clé debug personnelle utilisée. Empreinte :"
+          grep -E 'SHA256:|Valid from|Owner' "$RUNNER_TEMP/key.txt"
+          # Signature imposée à Gradle (mêmes propriétés que « Generate Signed APK » d'Android Studio)
+          echo "SIGNING_ARGS=-Pandroid.injected.signing.store.file=$KEYSTORE -Pandroid.injected.signing.store.password=android -Pandroid.injected.signing.key.alias=androiddebugkey -Pandroid.injected.signing.key.password=android" >> "$GITHUB_ENV"
 
       - name: Numéro de version de cette compilation
         run: |
@@ -65,7 +76,7 @@ jobs:
       - name: Compiler l'APK (debug)
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug -PversionSuffix="$SUFFIX" --stacktrace
+          ./gradlew assembleDebug -PversionSuffix="$SUFFIX" $SIGNING_ARGS --stacktrace
 
       - name: Nommer l'APK
         run: |
