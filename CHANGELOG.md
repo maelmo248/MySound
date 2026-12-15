@@ -10,7 +10,7 @@
 - **Identifiant YouTube dans le nom des fichiers** téléchargés (« Artiste - Titre [videoId].m4a ») : une future récupération retrouvera la vidéo exacte.
 - **Mode développeur** (Paramètres) : liste toutes les versions publiées sur GitHub (versions officielles et compilations automatiques des branches) et permet de les installer. Une version plus ancienne que celle installée est refusée par Android (il faut désinstaller d'abord).
 - **Numéro de compilation :** les APK compilés par GitHub depuis une branche portent une version du type `1.3-dev.12`, affichée dans les Paramètres.
-- **Version officielle publiée automatiquement :** poser l'étiquette `vX.Y` sur `master` fait compiler l'APK et créer la release GitHub, avec les notes de `.github/release-notes/vX.Y.md`.
+- **Version officielle :** créer la release `vX.Y` sur GitHub (étiquette sur `master`) fait compiler l'APK signé et le joint à la release, avec les notes de `.github/release-notes/vX.Y.md` si sa description est vide.
 - **Version 1.3** (versionCode 4).
 - **Fichiers :** modifiés `AudioPlayerManager.kt`, `PlayerViewModel.kt`, `PlayerComponents.kt`, `DownloadRepository.kt`, `SongDao.kt`, `Updaterepository.kt`, `Updateviewmodel.kt`, `Updatedialog.kt`, `Settingsscreen.kt`, `MainActivity.kt`, `app/build.gradle.kts` ; nouveaux `util/MusicRecovery.kt`, `viewmodel/MusicRecoveryViewModel.kt`, `ui/components/MusicRecoveryDialog.kt`, `util/DeveloperSettings.kt`, `ui/screens/DeveloperSection.kt`.
 

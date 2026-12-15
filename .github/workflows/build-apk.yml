@@ -1,8 +1,10 @@
 # Compilation automatique de l'APK MySound sur GitHub.
 #
 # - Se lance à chaque push sur `dev` ou `master`, ou à la main (onglet Actions > « Run workflow »).
-# - Version officielle : pousser une étiquette `vX.Y` (égale au versionName de app/build.gradle.kts)
-#   compile l'APK et crée la release « MySound X.Y » avec les notes de .github/release-notes/vX.Y.md.
+# - Version officielle : créer l'étiquette `vX.Y` (égale au versionName de app/build.gradle.kts), par
+#   exemple en créant la release sur GitHub (Releases > « Draft a new release », étiquette vX.Y sur
+#   master). La compilation joint l'APK signé à la release, et y met les notes de
+#   .github/release-notes/vX.Y.md si sa description est vide (ou crée la release si elle n'existe pas).
 # - L'APK (debug) est disponible :
 #     * dans l'onglet Actions, section « Artifacts » de la compilation ;
 #     * dans la pré-version « build-<branche> » (page Releases), remplacée à chaque compilation.
@@ -129,12 +131,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           NOTES=".github/release-notes/${GITHUB_REF_NAME}.md"
-          if [ ! -f "$NOTES" ]; then
-            echo "::error::Notes de version introuvables : $NOTES"
-            exit 1
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            # Release déjà créée à la main sur GitHub (Releases > « Draft a new release ») :
+            # on y joint l'APK, et on remplit le titre et les notes s'ils sont vides.
+            gh release upload "$GITHUB_REF_NAME" out/*.apk --clobber
+            BODY=$(gh release view "$GITHUB_REF_NAME" --json body --jq .body)
+            if [ -z "$BODY" ] && [ -f "$NOTES" ]; then
+              gh release edit "$GITHUB_REF_NAME" --title "MySound ${BASE_VERSION}" --notes-file "$NOTES"
+            fi
+          else
+            if [ ! -f "$NOTES" ]; then
+              echo "::error::Notes de version introuvables : $NOTES"
+              exit 1
+            fi
+            gh release create "$GITHUB_REF_NAME" out/*.apk \
+              --verify-tag \
+              --latest \
+              --title "MySound ${BASE_VERSION}" \
+              --notes-file "$NOTES"
           fi
-          gh release create "$GITHUB_REF_NAME" out/*.apk \
-            --verify-tag \
-            --latest \
-            --title "MySound ${BASE_VERSION}" \
-            --notes-file "$NOTES"
