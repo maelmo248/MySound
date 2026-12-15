@@ -52,7 +52,7 @@ yt-dlp, avec visionOS (`bestaudio[ext=m4a]/bestaudio/best`), puis android en sec
 - La file aléatoire est calculée à l'avance : la musique choisie, puis toutes les autres de la liste, mélangées. Quand il reste moins de 3 musiques, un nouveau tour mélangé est ajouté (les musiques restantes de l'ancien tour vont à la fin du nouveau).
 - `upNext` (StateFlow) donne les 3 prochaines musiques de la file. Il est mis à jour à chaque changement de musique ou de file, et vide quand l'aléatoire est désactivé.
 - `playUpNext(song)` : déplace la musique juste après celle en cours, puis la lance.
-- Affichage : `UpNextPreview` dans `ui/components/PlayerComponents.kt`, sous les boutons du lecteur plein écran.
+- Affichage (`ui/components/PlayerComponents.kt`) : `UpNextChip`, ligne discrète au-dessus des boutons du lecteur plein écran ; un appui ouvre `UpNextSheet`, panneau animé avec les 3 prochaines musiques. Option `DisplaySettings.showUpNext` (Paramètres > Personnalisation, activée par défaut).
 
 ### Compilation automatique (`.github/workflows/build-apk.yml`)
 - À chaque push sur `dev` ou `master` (ou à la main dans l'onglet Actions), GitHub compile l'APK debug avec Java 21. Sa version est `<versionName>-<branche>.<n° de compilation>` (ex. `1.2.1-dev.12`), via `-PversionSuffix`.

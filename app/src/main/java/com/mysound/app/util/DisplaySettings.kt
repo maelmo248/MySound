@@ -25,10 +25,15 @@ enum class ListItemSize(val label: String, val factor: Float) {
 object DisplaySettings {
     private const val PREFS_NAME = "mysound_display_prefs"
     private const val KEY_LIST_ITEM_SIZE = "list_item_size"
+    private const val KEY_SHOW_UP_NEXT = "show_up_next"
 
     private var prefs: SharedPreferences? = null
     private val _listItemSize = MutableStateFlow(ListItemSize.MEDIUM)
     val listItemSize: StateFlow<ListItemSize> = _listItemSize.asStateFlow()
+
+    // Lecteur plein écran : afficher « À suivre » en lecture aléatoire (activé par défaut)
+    private val _showUpNext = MutableStateFlow(true)
+    val showUpNext: StateFlow<Boolean> = _showUpNext.asStateFlow()
 
     /** Charge la valeur sauvegardée (sans effet si déjà fait). */
     fun init(context: Context) {
@@ -37,6 +42,13 @@ object DisplaySettings {
         prefs = p
         val saved = p.getInt(KEY_LIST_ITEM_SIZE, ListItemSize.MEDIUM.ordinal)
         _listItemSize.value = ListItemSize.values().getOrElse(saved) { ListItemSize.MEDIUM }
+        _showUpNext.value = p.getBoolean(KEY_SHOW_UP_NEXT, true)
+    }
+
+    fun setShowUpNext(context: Context, show: Boolean) {
+        init(context)
+        _showUpNext.value = show
+        prefs?.edit()?.putBoolean(KEY_SHOW_UP_NEXT, show)?.apply()
     }
 
     fun setListItemSize(context: Context, size: ListItemSize) {

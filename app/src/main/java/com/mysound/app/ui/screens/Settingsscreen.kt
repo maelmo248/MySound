@@ -62,6 +62,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 
     val itemSize = rememberListItemSize()
+    val showUpNext by DisplaySettings.showUpNext.collectAsState()
     var feedbackText by remember { mutableStateOf("") }
     var isSending by remember { mutableStateOf(false) }
     var isSent by remember { mutableStateOf(false) }
@@ -227,6 +228,34 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 color = Color.Gray
                             )
                         }
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    // Lecteur plein écran : aperçu « À suivre » en lecture aléatoire
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Afficher « À suivre »",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "En lecture aléatoire, montre la prochaine musique dans le lecteur. " +
+                                        "Un appui affiche les 3 suivantes.",
+                                color = Color.Gray,
+                                fontSize = 13.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = showUpNext,
+                            onCheckedChange = { DisplaySettings.setShowUpNext(context, it) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.Black,
+                                checkedTrackColor = BlueAccent
+                            )
+                        )
                     }
                 }
             }
