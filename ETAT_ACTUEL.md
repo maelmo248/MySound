@@ -1,10 +1,19 @@
-# MySound — état actuel (version 1.2.1)
+# MySound — état actuel (version 1.3)
 
-_Mise à jour : 13 décembre 2026 · version **1.2.1** (versionCode 3)._
+_Mise à jour : 15 décembre 2026 · version **1.3** (versionCode 4)._
+
+## Ce qui change dans la v1.3
+
+- **« À suivre » en lecture aléatoire** : ligne discrète au-dessus des boutons, panneau des 3 prochaines musiques ; option dans Paramètres > Personnalisation.
+- **Récupération des musiques** après une réinstallation (proposée au démarrage si la bibliothèque est vide, ou Paramètres > Stockage).
+- **Mode développeur** : installer n'importe quelle version publiée sur GitHub.
+- **Compilation automatique** de l'APK sur GitHub (branches `dev` / `master` et étiquettes `vX.Y`).
+
+Détails ci-dessous et dans `CHANGELOG.md`.
 
 ---
 
-## Ce qui change par rapport à la v1.2
+## Rappel : ce qui a changé dans la v1.2.1
 
 - **Écoute (aperçu) quasi instantanée.** Elle prenait 15 à 28 s ; elle démarre maintenant presque tout de suite. Ça vaut pour le Top, la recherche et les liens.
 - **Recherche par lien YouTube, vidéo répertoriée ou non.** Coller un lien dans la barre de recherche ouvre directement la vidéo. Ça marche avec `youtube.com/watch?v=`, `youtu.be/`, `m.youtube.com`, `music.youtube.com`, `/shorts/`, `/live/` et `/embed/`, avec ou sans `https://` et avec des paramètres comme `&list=`, `&t=` ou `?si=`.
@@ -45,6 +54,31 @@ La requête directe donne les infos et l'adresse en ~1 s ; l'adresse est mise en
 
 ### Téléchargement : `DownloadRepository`
 yt-dlp, avec visionOS (`bestaudio[ext=m4a]/bestaudio/best`), puis android en secours (`bestaudio/best`). S'il y a une pub, yt-dlp attend lui-même. La conversion Media3, les tags et l'enregistrement ne changent pas.
+
+---
+
+### Lecture aléatoire et aperçu « À suivre » (`player/AudioPlayerManager.kt`)
+- La file aléatoire est calculée à l'avance : la musique choisie, puis toutes les autres de la liste, mélangées. Quand il reste moins de 3 musiques, un nouveau tour mélangé est ajouté (les musiques restantes de l'ancien tour vont à la fin du nouveau).
+- `upNext` (StateFlow) donne les 3 prochaines musiques de la file. Il est mis à jour à chaque changement de musique ou de file, et vide quand l'aléatoire est désactivé.
+- `playUpNext(song)` : déplace la musique juste après celle en cours, puis la lance.
+- Affichage (`ui/components/PlayerComponents.kt`) : `UpNextChip`, ligne discrète au-dessus des boutons du lecteur plein écran ; un appui ouvre `UpNextSheet`, panneau animé avec les 3 prochaines musiques. Option `DisplaySettings.showUpNext` (Paramètres > Personnalisation, activée par défaut).
+
+### Compilation automatique (`.github/workflows/build-apk.yml`)
+- À chaque push sur `dev` ou `master` (ou à la main dans l'onglet Actions), GitHub compile l'APK debug avec Java 21. Sa version est `<versionName>-<branche>.<n° de compilation>` (ex. `1.2.1-dev.12`), via `-PversionSuffix`.
+- L'APK est joint à la compilation (Artifacts) et publié dans la pré-version `build-<branche>`, remplacée à chaque fois. La mise à jour intégrée de l'app lit `/releases/latest`, qui ignore les pré-versions.
+- **Signature :** si le secret `DEBUG_KEYSTORE_BASE64` contient le `debug.keystore` d'Android Studio (en base64), l'APK s'installe par-dessus l'app. Sinon, il faut désinstaller l'app avant de l'installer.
+
+### Récupération des musiques (`util/MusicRecovery.kt`)
+- Les musiques sont enregistrées dans le dossier **public** Musique/MySound (MediaStore) : il survit à une désinstallation, contrairement à la bibliothèque (base Room) et aux pochettes (`files/covers`).
+- `findRecoverable` cherche, sur **tous les stockages**, l'audio dont le chemin contient un dossier `MySound` (casse ignorée), absent de la bibliothèque. Titre, artiste et durée viennent des tags du fichier (sinon du nom « Artiste - Titre [videoId].m4a »). Même musique trouvée deux fois, ou déjà dans la bibliothèque = **doublon** (décoché par défaut ; on garde coché le fichier du stockage interne, puis le plus gros).
+- `import` recrée les `SongEntity` : `videoId` lu dans le nom du fichier, sinon `local_<empreinte>` ; la pochette est extraite du fichier.
+- Fenêtre : `ui/components/MusicRecoveryDialog.kt` (`MusicRecoveryHost`, placé dans `MainActivity`). Proposée au démarrage si la bibliothèque est vide ; bouton dans Paramètres > Stockage.
+- Depuis décembre 2026, le nom des fichiers téléchargés finit par ` [videoId]`.
+
+### Mode développeur (`ui/screens/DeveloperSection.kt`)
+- Interrupteur dans les Paramètres (`util/DeveloperSettings.kt`). Activé, il liste toutes les releases GitHub (`UpdateRepository.listReleases`, API `/releases`, pré-versions comprises) : compilations automatiques (`build-<branche>`) puis versions officielles.
+- « Installer » passe par la fenêtre de mise à jour existante (`UpdateViewModel.installVersion`) : téléchargement, vérification de la taille, de l'empreinte, de la signature et du **versionCode** (Android refuse une version plus ancienne par-dessus une plus récente).
+- La mise à jour automatique au démarrage lit `/releases/latest`, qui ignore les pré-versions : elle ne propose que les versions officielles.
 
 ---
 

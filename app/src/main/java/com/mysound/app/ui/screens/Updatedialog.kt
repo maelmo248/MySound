@@ -112,7 +112,7 @@ fun UpdateDialogHost(viewModel: UpdateViewModel) {
 
         is UpdateState.Error -> AlertDialog(
             onDismissRequest = viewModel::dismiss,
-            title = { Text("Mise à jour impossible") },
+            title = { Text("Installation impossible") },
             text = { Text(s.message) },
             confirmButton = {
                 Button(onClick = viewModel::startUpdate) { Text("Réessayer") }

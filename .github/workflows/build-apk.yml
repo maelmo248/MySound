@@ -1,0 +1,140 @@
+# Compilation automatique de l'APK MySound sur GitHub.
+#
+# - Se lance à chaque push sur `dev` ou `master`, ou à la main (onglet Actions > « Run workflow »).
+# - Version officielle : pousser une étiquette `vX.Y` (égale au versionName de app/build.gradle.kts)
+#   compile l'APK et crée la release « MySound X.Y » avec les notes de .github/release-notes/vX.Y.md.
+# - L'APK (debug) est disponible :
+#     * dans l'onglet Actions, section « Artifacts » de la compilation ;
+#     * dans la pré-version « build-<branche> » (page Releases), remplacée à chaque compilation.
+#   Une pré-version n'est PAS vue par la mise à jour intégrée de l'app (elle lit /releases/latest).
+#
+# Signature : si le secret DEBUG_KEYSTORE_BASE64 existe (ton fichier debug.keystore en base64),
+# l'APK est signé avec la même clé qu'Android Studio et s'installe par-dessus l'app existante.
+# Sans ce secret, GitHub utilise une clé de test différente : il faut alors désinstaller l'app
+# avant d'installer l'APK.
+
+name: Compilation APK
+
+on:
+  push:
+    branches: [dev, master]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Préparer Gradle (avec cache)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Utiliser la clé de signature debug d'Android Studio (si fournie)
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+              echo "::error::Une version officielle doit être signée avec la clé habituelle : secret DEBUG_KEYSTORE_BASE64 manquant."
+              exit 1
+            fi
+            echo "::warning::Secret DEBUG_KEYSTORE_BASE64 absent : l'APK est signé avec une clé de test GitHub (désinstaller l'app avant de l'installer)."
+            echo "SIGNING_ARGS=" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          KEYSTORE="$RUNNER_TEMP/mysound-debug.keystore"
+          # tr enlève les retours à la ligne / espaces éventuels (copie depuis PowerShell)
+          echo "$DEBUG_KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$KEYSTORE"
+          # Vérifie que c'est bien la clé debug d'Android Studio (mot de passe « android »)
+          if ! keytool -list -v -keystore "$KEYSTORE" -storepass android -alias androiddebugkey > "$RUNNER_TEMP/key.txt" 2>&1; then
+            cat "$RUNNER_TEMP/key.txt"
+            echo "::error::Le secret DEBUG_KEYSTORE_BASE64 ne contient pas une clé debug Android valide."
+            exit 1
+          fi
+          echo "Clé debug personnelle utilisée. Empreinte :"
+          grep -E 'SHA256:|Valid from|Owner' "$RUNNER_TEMP/key.txt"
+          # Signature imposée à Gradle (mêmes propriétés que « Generate Signed APK » d'Android Studio)
+          echo "SIGNING_ARGS=-Pandroid.injected.signing.store.file=$KEYSTORE -Pandroid.injected.signing.store.password=android -Pandroid.injected.signing.key.alias=androiddebugkey -Pandroid.injected.signing.key.password=android" >> "$GITHUB_ENV"
+
+      - name: Numéro de version de cette compilation
+        run: |
+          BASE=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            # Version officielle : l'étiquette doit correspondre au versionName (v1.3 <-> 1.3)
+            if [ "$GITHUB_REF_NAME" != "v$BASE" ]; then
+              echo "::error::L'étiquette $GITHUB_REF_NAME ne correspond pas au versionName $BASE (attendu : v$BASE)."
+              exit 1
+            fi
+            SUFFIX=""
+          else
+            BRANCH=$(echo "$GITHUB_REF_NAME" | tr -cd 'A-Za-z')
+            SUFFIX="-${BRANCH}.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "BASE_VERSION=$BASE" >> "$GITHUB_ENV"
+          echo "SUFFIX=$SUFFIX" >> "$GITHUB_ENV"
+          echo "APP_VERSION=${BASE}${SUFFIX}" >> "$GITHUB_ENV"
+          echo "Version : ${BASE}${SUFFIX}"
+
+      - name: Compiler l'APK (debug)
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug -PversionSuffix="$SUFFIX" $SIGNING_ARGS --stacktrace
+
+      - name: Nommer l'APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk "out/MySound-${APP_VERSION}.apk"
+          ls -l out
+
+      - name: Joindre l'APK à la compilation (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: MySound-${{ github.ref_name }}-apk
+          path: out/*.apk
+
+      - name: Publier l'APK dans la pré-version build-${{ github.ref_name }}
+        if: github.ref_type == 'branch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${GITHUB_REF_NAME}"
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          SUBJECT=$(git log -1 --format=%s)
+          printf '%s\n\nAPK debug compilé automatiquement depuis le commit %s de la branche %s (version %s). Ce n'"'"'est pas une version officielle.\n' \
+            "$SUBJECT" "$GITHUB_SHA" "$GITHUB_REF_NAME" "$APP_VERSION" > notes.md
+          gh release create "$TAG" out/*.apk \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "MySound ${APP_VERSION} (${GITHUB_REF_NAME})" \
+            --notes-file notes.md
+
+      - name: Publier la version officielle ${{ github.ref_name }}
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES=".github/release-notes/${GITHUB_REF_NAME}.md"
+          if [ ! -f "$NOTES" ]; then
+            echo "::error::Notes de version introuvables : $NOTES"
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" out/*.apk \
+            --verify-tag \
+            --latest \
+            --title "MySound ${BASE_VERSION}" \
+            --notes-file "$NOTES"

@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import com.mysound.app.ui.components.MusicRecoveryHost
 import com.mysound.app.ui.components.SlowListeningNoticeHost
 import com.mysound.app.ui.navigation.AppNavHost
 import com.mysound.app.ui.screens.PermissionGate
@@ -24,6 +25,9 @@ class MainActivity : ComponentActivity() {
             MySoundTheme {
                 PermissionGate {
                     AppNavHost()
+                    // Bibliothèque vide mais musiques présentes dans un dossier MySound
+                    // (ex. après une réinstallation) : propose de les récupérer.
+                    MusicRecoveryHost()
                 }
                 // Popup de mise à jour (invisible tant qu'il n'y a rien de nouveau)
                 UpdateDialogHost(updateViewModel)

@@ -232,7 +232,10 @@ class DownloadRepository(private val context: Context) {
             onProgress(95f)
 
             // 5) Déplace le fichier final vers Musique/MySound
-            val safeFileName = sanitizeFileName("${result.uploader} - ${result.title}") + ".m4a"
+            // L'identifiant YouTube est écrit à la fin du nom (« Artiste - Titre [videoId].m4a ») :
+            // si la bibliothèque est perdue (réinstallation), la récupération retrouve la vidéo exacte.
+            val safeFileName = sanitizeFileName("${result.uploader} - ${result.title}") +
+                    " [${result.videoId}].m4a"
             val publicPath = StorageHelper.saveToPublicMusic(context, finalFile, safeFileName, mimeType = "audio/mp4")
             onProgress(100f)
 
