@@ -1,6 +1,12 @@
-# MySound — état actuel (version 1.3)
+# MySound — état actuel (version 1.3.1)
 
-_Mise à jour : 15 décembre 2026 · version **1.3** (versionCode 4)._
+_Mise à jour : 24 décembre 2026 · version **1.3.1** (versionCode 5), en test sur `dev`._
+
+## Ce qui change dans la v1.3.1
+
+- **Écoute rapide réparée** après un changement de YouTube (refus 403 des adresses visionOS) : client de secours `ios_producer`, adresse vérifiée avant la lecture (`YouTubeStream.isReadable`), lecture par morceaux de 1 Mo (`player/YouTubeChunkedDataSource.kt`).
+- L'ordre des clients est maintenant **visionOS → ios_producer → android** partout (ios_producer d'abord pendant 1 h après un refus de visionOS). Les passages plus bas qui ne citent que visionOS et android datent de la v1.2.1.
+- **Rapport de la dernière écoute** dans le mode développeur (`data/remote/ListeningReport.kt`).
 
 ## Ce qui change dans la v1.3
 

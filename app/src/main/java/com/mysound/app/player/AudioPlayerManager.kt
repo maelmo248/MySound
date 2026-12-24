@@ -16,7 +16,10 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 import com.mysound.app.MySoundApplication
 import com.mysound.app.data.local.SongEntity
+import com.mysound.app.data.remote.ListeningReport
 import com.mysound.app.data.remote.SearchResult
+import com.mysound.app.data.remote.YouTubeClients
+import com.mysound.app.data.remote.YouTubeStream
 import com.mysound.app.data.remote.YtDlpRepository
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -124,6 +127,10 @@ class AudioPlayerManager(private val context: Context) {
             readyController.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     _isPlaying.value = isPlaying
+                    if (isPlaying && awaitingStreamSound) {
+                        awaitingStreamSound = false
+                        ListeningReport.add("SON")
+                    }
                     if (isPlaying) startPositionUpdates() else stopPositionUpdates()
                 }
 
@@ -170,7 +177,13 @@ class AudioPlayerManager(private val context: Context) {
                         song.videoId == stream.videoId && song.id < 0L && !streamRetried
                     ) {
                         streamRetried = true
-                        streamUrlCache.remove(stream.videoId)
+                        val refusedUrl = streamUrlCache.remove(stream.videoId)?.first
+                        ListeningReport.add("lecteur : échec (${error.errorCodeName})")
+                        if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                            refusedUrl != null && YouTubeStream.isVisionOs(refusedUrl)
+                        ) {
+                            YouTubeClients.onVisionOsRefused() // le 2e essai commencera par un autre client
+                        }
                         startStream(stream)
                         return
                     }
@@ -218,6 +231,7 @@ class AudioPlayerManager(private val context: Context) {
     private var streamRequestId = 0
     private var currentStream: SearchResult? = null
     private var streamRetried = false
+    private var awaitingStreamSound = false // pour noter le démarrage du son dans ListeningReport
 
     private fun cancelStreamLoading() {
         streamRequestId++
@@ -241,6 +255,7 @@ class AudioPlayerManager(private val context: Context) {
         streamJob?.cancel()
         val requestId = ++streamRequestId
         currentStream = result
+        if (streamRetried) ListeningReport.add("2e essai, par yt-dlp") else ListeningReport.begin(result.title)
 
         // On mémorise l'état d'avant pour pouvoir le restaurer si le chargement échoue.
         val previousSong = _currentSong.value
@@ -300,6 +315,7 @@ class AudioPlayerManager(private val context: Context) {
                 if (requestId != streamRequestId) return@launch // une autre demande a pris le relais
 
                 runWithController { controller ->
+                    awaitingStreamSound = true
                     controller.setMediaItems(listOf(item), 0, 0L)
                     controller.prepare()
                     controller.play()

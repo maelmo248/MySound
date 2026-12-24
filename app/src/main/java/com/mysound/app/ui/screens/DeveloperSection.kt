@@ -10,12 +10,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.mysound.app.data.remote.ListeningReport
 import com.mysound.app.data.update.ReleaseEntry
 import com.mysound.app.data.update.UpdateRepository
 import com.mysound.app.ui.components.findActivity
@@ -71,9 +74,37 @@ fun DeveloperSection() {
             if (enabled) {
                 Spacer(modifier = Modifier.height(16.dp))
                 VersionList()
+                Spacer(modifier = Modifier.height(16.dp))
+                ListeningReportView()
             }
         }
     }
+}
+
+/** Déroulé de la dernière écoute en streaming, à copier pour comprendre une écoute lente. */
+@Composable
+private fun ListeningReportView() {
+    val lines by ListeningReport.lines.collectAsState()
+    val clipboard = LocalClipboardManager.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Rapport de la dernière écoute",
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp,
+            modifier = Modifier.weight(1f)
+        )
+        if (lines.isNotEmpty()) {
+            TextButton(onClick = { clipboard.setText(AnnotatedString(lines.joinToString("\n"))) }) {
+                Text("Copier", color = BlueAccent)
+            }
+        }
+    }
+    Text(
+        text = if (lines.isEmpty()) "Écoute une musique du Top ou d'une recherche, puis reviens ici."
+               else lines.joinToString("\n"),
+        color = Color.Gray,
+        fontSize = 12.sp
+    )
 }
 
 private sealed interface ReleasesState {

@@ -1,5 +1,17 @@
 # Historique des versions de MySound
 
+## 1.3.1 (en test sur dev) — 24 décembre 2026
+
+### Réglé
+- **Fenêtre « Écoute un peu plus lente ».** Depuis mi-décembre 2026, YouTube refuse (erreur 403) une partie des adresses données au client visionOS, et les demandes du fichier entier sur une adresse toute neuve. yt-dlp n'a pas encore de correction (vérifié jusqu'à sa version de développement du 22/12/2026).
+  - **Nouveau client de secours `ios_producer`** (audio seul, sans PO Token ni JavaScript), pour l'écoute rapide, yt-dlp et le téléchargement. Après un refus, il passe devant visionOS pendant 1 h.
+  - **Adresse vérifiée avant la lecture** (un seul octet demandé) : si YouTube la refuse, on passe tout de suite au client suivant.
+  - **Lecture par morceaux de 1 Mo**, avec le User-Agent du client qui a obtenu l'adresse. Les radios ne changent pas.
+- **Téléchargement :** une erreur 403 fait maintenant essayer les autres clients.
+
+### Ajouté
+- **Rapport de la dernière écoute** dans Paramètres > Mode développeur (chaque essai et sa durée, avec un bouton Copier).
+
 ## 1.3 — 15 décembre 2026
 
 ### Ajouté

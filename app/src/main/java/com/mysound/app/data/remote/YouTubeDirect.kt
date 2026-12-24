@@ -18,7 +18,9 @@ import kotlin.math.ceil
  *     you're not a bot". On les garde 30 min : les écoutes suivantes n'ont pas à relire de page.
  *  2. requête à l'API "player" de YouTube avec l'identité visionOS (celle que yt-dlp utilise
  *     sans moteur JavaScript rapide) : titre, chaîne, durée, miniature et adresse de l'audio.
- *     Secours : identité android (format 18 seulement).
+ *     Secours : ios_producer (audio seul aussi), puis android (format 18 seulement).
+ *     Chaque adresse est vérifiée avant d'être donnée au lecteur (YouTubeStream.isReadable) :
+ *     depuis mi-décembre 2026, YouTube en refuse une partie à visionOS.
  *  3. pub avant la vidéo : YouTube refuse l'adresse tant que la durée de la pub n'est pas
  *     écoulée. On calcule cette durée comme yt-dlp ; l'appelant attend juste ce qu'il faut.
  *
@@ -59,8 +61,7 @@ object YouTubeDirect {
         headerName = "101",
         clientName = "VISIONOS",
         clientVersion = "1.02",
-        userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 " +
-            "(KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+        userAgent = YouTubeStream.UA_VISIONOS,
         extra = mapOf(
             "deviceMake" to "Apple",
             "deviceModel" to "RealityDevice17,1",
@@ -69,12 +70,26 @@ object YouTubeDirect {
         )
     )
 
+    private val IOS_PRODUCER = Client(
+        label = "ios_producer",
+        headerName = "92",
+        clientName = "IOS_PRODUCER",
+        clientVersion = "0.147.945",
+        userAgent = YouTubeStream.UA_IOS_PRODUCER,
+        extra = mapOf(
+            "deviceMake" to "Apple",
+            "deviceModel" to "iPhone16,2",
+            "osName" to "iPhone",
+            "osVersion" to "18.3.2.22D82"
+        )
+    )
+
     private val ANDROID = Client(
         label = "android",
         headerName = "3",
         clientName = "ANDROID",
         clientVersion = "21.26.364",
-        userAgent = "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip",
+        userAgent = YouTubeStream.UA_ANDROID,
         extra = mapOf("androidSdkVersion" to 30, "osName" to "Android", "osVersion" to "11")
     )
 
@@ -95,16 +110,36 @@ object YouTubeDirect {
     class Video(val info: SearchResult, val streamUrl: String?, val availableAtMs: Long)
 
     /**
-     * visionOS puis android. Renvoie null seulement si rien n'a marché (l'appli passe alors
-     * par yt-dlp). À appeler hors du thread principal (requêtes réseau bloquantes).
+     * visionOS, ios_producer, puis android (ios_producer d'abord si YouTube vient de refuser une
+     * adresse visionOS). Renvoie la première adresse que YouTube accepte tout de suite ; s'il n'y
+     * en a pas, celle dont la pub est la plus courte. Renvoie null seulement si rien n'a marché
+     * (l'appli passe alors par yt-dlp). À appeler hors du thread principal (requêtes bloquantes).
      */
     fun resolve(videoId: String): Video? {
+        val clients = if (YouTubeClients.isVisionOsRefused()) listOf(IOS_PRODUCER, VISIONOS, ANDROID)
+                      else listOf(VISIONOS, IOS_PRODUCER, ANDROID)
         var infoOnly: SearchResult? = null
-        for (client in listOf(VISIONOS, ANDROID)) {
+        var afterAd: Video? = null
+        for (client in clients) {
             val video = fetchWithSession(videoId, client) ?: continue
-            if (video.streamUrl != null) return video
             if (infoOnly == null) infoOnly = video.info
+            val url = video.streamUrl
+            if (url == null) {
+                ListeningReport.add("direct ${client.label} : aucun format")
+                continue
+            }
+            if (video.availableAtMs > System.currentTimeMillis()) {
+                // Adresse refusée tant que la pub n'est pas finie : impossible à vérifier maintenant
+                ListeningReport.add("direct ${client.label} : pub à attendre")
+                if (afterAd == null || video.availableAtMs < afterAd.availableAtMs) afterAd = video
+                continue
+            }
+            if (YouTubeStream.isReadable(url)) {
+                ListeningReport.add("direct ${client.label} : OK")
+                return video
+            }
         }
+        if (afterAd != null) return afterAd
         Log.i(TAG, "$videoId : pas d'adresse directe, passage par yt-dlp")
         return infoOnly?.let { Video(it, null, 0L) }
     }
@@ -131,6 +166,7 @@ object YouTubeDirect {
 
     private fun report(client: Client, e: Exception) {
         Log.w(TAG, "${client.label} : ${e.message}")
+        ListeningReport.add("direct ${client.label} : refusé (${e.message.orEmpty().take(120)})")
     }
 
     private fun isBotCheck(e: Exception): Boolean {
@@ -166,6 +202,7 @@ object YouTubeDirect {
         } catch (e: Exception) {
             sessionFailedAt = System.currentTimeMillis()
             Log.w(TAG, "session visiteur impossible : ${e.message}")
+            ListeningReport.add("session visiteur impossible (${e.message.orEmpty().take(120)})")
             null
         } finally {
             connection.disconnect()

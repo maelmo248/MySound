@@ -71,7 +71,17 @@ class MusicPlaybackService : MediaSessionService() {
         // FileDataSource pour les fichiers locaux (file://, content://...) et vers
         // notre httpDataSourceFactory (avec User-Agent, redirections, timeouts) pour
         // tout ce qui est http/https, comme les radios.
-        val dataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
+        //
+        // Les flux YouTube, eux, sont lus par petits morceaux (voir YouTubeChunkedDataSource) :
+        // sans User-Agent fixe, car il dépend du client qui a obtenu l'adresse.
+        val youTubeDataSourceFactory = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15000)
+            .setReadTimeoutMs(15000)
+        val dataSourceFactory = DefaultDataSource.Factory(
+            this,
+            YouTubeChunkedDataSource.Factory(youTubeDataSourceFactory, httpDataSourceFactory)
+        )
 
         val mediaSourceFactory = DefaultMediaSourceFactory(this)
             .setDataSourceFactory(dataSourceFactory)

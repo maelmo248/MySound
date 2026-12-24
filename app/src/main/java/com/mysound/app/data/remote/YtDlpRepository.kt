@@ -56,7 +56,7 @@ class YtDlpRepository(private val app: MySoundApplication) {
      * l'écouter en streaming.
      *  1. Requête directe à YouTube (YouTubeDirect) : ~1 s au lieu de ~7-15 s avec yt-dlp.
      *  2. Si elle échoue, ou si [allowDirect] est faux (le lecteur n'a pas pu lire l'adresse
-     *     directe) : yt-dlp, client visionOS puis android (voir YouTubeClients) ; m4a (AAC) en
+     *     directe) : yt-dlp, avec ses clients de secours (voir YouTubeClients) ; m4a (AAC) en
      *     priorité, lu nativement par ExoPlayer.
      * Pub avant la vidéo : YouTube refuse l'adresse tant que la durée de la pub n'est pas
      * écoulée. On attend juste ce qu'il faut avant de la donner au lecteur (sinon il se fait
@@ -68,15 +68,18 @@ class YtDlpRepository(private val app: MySoundApplication) {
                 val direct = YouTubeDirect.resolve(videoId)
                 val directUrl = direct?.streamUrl
                 if (directUrl != null) {
-                    waitUntilAvailable(direct?.availableAtMs ?: 0L)
-                    return@withContext directUrl
+                    val availableAtMs = direct?.availableAtMs ?: 0L
+                    if (availableAtMs <= System.currentTimeMillis()) return@withContext directUrl
+                    // Pub avant la vidéo : l'adresse n'a pas encore pu être vérifiée
+                    waitUntilAvailable(availableAtMs)
+                    if (YouTubeStream.isReadable(directUrl)) return@withContext directUrl
                 }
             }
 
             val initOk = app.initializationDeferred.await()
             check(initOk) { "yt-dlp non initialisé" }
 
-            val (url, availableAtMs) = YouTubeClients.withFallback(videoId) { clients ->
+            val url = YouTubeClients.withFallback(videoId) { clients ->
                 val request = YoutubeDLRequest("https://www.youtube.com/watch?v=$videoId")
                 request.addOption("-f", "bestaudio[ext=m4a]/bestaudio/best")
                 // Une ligne "<disponible à partir de (s, 0 = tout de suite)> <adresse>"
@@ -95,9 +98,12 @@ class YtDlpRepository(private val app: MySoundApplication) {
                 val streamUrl = line.substringAfter(' ').trim()
                 check(streamUrl.startsWith("http")) { "Aucune adresse de flux trouvée" }
                 val availableAt = line.substringBefore(' ').toDoubleOrNull()?.toLong() ?: 0L
-                streamUrl to availableAt * 1000L
+                waitUntilAvailable(availableAt * 1000L)
+                // Adresse refusée : withFallback passe au client suivant
+                check(YouTubeStream.isReadable(streamUrl)) { "HTTP Error 403 : adresse refusée par YouTube" }
+                streamUrl
             }
-            waitUntilAvailable(availableAtMs)
+            ListeningReport.add("yt-dlp : OK")
             // On n'arrive ici que si l'écoute rapide n'a pas marché (requête directe sans
             // résultat, ou adresse refusée par le lecteur) alors que yt-dlp, lui, a réussi :
             // YouTube a sans doute changé quelque chose (voir MAINTENANCE_ECOUTE.md).
@@ -197,7 +203,7 @@ class YtDlpRepository(private val app: MySoundApplication) {
         request.addOption("--no-playlist")
         request.addOption("--no-warnings")
         request.addOption("--socket-timeout", "10")
-        request.addOption("--extractor-args", YouTubeClients.VISIONOS)
+        request.addOption("--extractor-args", YouTubeClients.preferred())
 
         val response = YoutubeDL.getInstance().execute(request)
         val json = JSONObject(

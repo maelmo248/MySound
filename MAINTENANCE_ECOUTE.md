@@ -16,6 +16,17 @@ l'**écoute rapide** de MySound. Il résume tout ce qui a été compris le 13/12
 
 ---
 
+## Mise à jour du 24/12/2026 (v1.3.1) — à lire en premier
+
+- **Ce que YouTube a changé (mi-décembre 2026) :** une partie des adresses visionOS répond 403 (test A/B qui exige un PO Token, d'après des signalements sur GitHub : deniscerri/ytdlnis#1571, rc4dave-hub/NewPipe#3), et les demandes sans fin (`Range` absent ou `bytes=0-`) sont refusées sur une adresse neuve (vanflick/vanflick#16).
+- **yt-dlp n'avait rien corrigé :** aucune différence côté YouTube entre 2026.12.12 et la version de développement 2026.12.22. Penser à regarder aussi les versions de développement (`pip download --pre`) et les signalements.
+- **Réparation :** client `ios_producer` en 1er secours (valeurs de yt-dlp 2026.12.12), `YouTubeStream.isReadable` (vérifie l'adresse avant de la donner au lecteur), `YouTubeChunkedDataSource` (lecture par morceaux de 1 Mo).
+- **Diagnostic :** le rapport d'écoute est maintenant **permanent** (`data/remote/ListeningReport.kt`) : Paramètres > Mode développeur > « Rapport de la dernière écoute » > Copier. Plus besoin d'ajouter le code du § 5.
+- **Si ios_producer est refusé à son tour :** `web`, `mweb`, `ios`, `android_vr` exigent un PO Token et `tv*` du JavaScript. Attendre yt-dlp, ou regarder comment NewPipe lit le SABR.
+- **Release :** GitHub compile et signe maintenant l'APK (`.github/workflows/build-apk.yml`) ; le § 7 sur l'APK construit sur le PC ne sert plus.
+
+---
+
 ## 1. Symptômes
 
 - **Dans l'app :** la fenêtre « **Écoute un peu plus lente** » s'affiche (`util/SlowListeningNotice.kt`). Elle apparaît quand, deux fois pendant la même ouverture de l'app, l'écoute rapide a échoué alors que yt-dlp a réussi.
