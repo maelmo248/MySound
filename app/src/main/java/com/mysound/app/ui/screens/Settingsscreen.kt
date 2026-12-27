@@ -336,6 +336,11 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            // ---------- Moteur YouTube (yt-dlp) ----------
+            EngineSection()
+
+            Spacer(modifier = Modifier.height(16.dp))
+
             // ---------- Mode développeur ----------
             DeveloperSection()
 

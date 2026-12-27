@@ -14,15 +14,15 @@ import com.mysound.app.MySoundApplication
 import com.mysound.app.data.local.SongEntity
 import com.mysound.app.util.AppMessages
 import com.mysound.app.util.StorageHelper
-import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.jaudiotagger.audio.AudioFileIO
@@ -138,51 +138,18 @@ class DownloadRepository(private val context: Context) {
         onProgress: (Float) -> Unit
     ): SongEntity = withContext(Dispatchers.IO) {
 
-        val initOk = (context.applicationContext as MySoundApplication).initializationDeferred.await()
-        if (!initOk) {
-            Log.e(TAG, "yt-dlp non initialisé, abandon du téléchargement")
-            throw IllegalStateException("yt-dlp non initialisé")
-        }
-
         val workDir = File(context.cacheDir, "downloads").apply { mkdirs() }
         val tempPrefix = "${result.videoId}_"
 
-        // Supprime TOUS les fichiers temporaires de cette musique (.part, .ytdl, brut, cover...)
+        // Supprime les fichiers temporaires de cette musique (pochette, conversion)
         fun cleanTempFiles() {
-            workDir.listFiles { f -> f.name.startsWith(tempPrefix) }?.forEach { it.deleteRecursively() }
+            workDir.listFiles { f -> f.name.startsWith(tempPrefix) }?.forEach { it.delete() }
         }
-
-        // Repart d'un dossier propre : des restes d'un essai précédent pourraient être
-        // pris à tort pour le fichier audio.
         cleanTempFiles()
 
         try {
-            val rawOutputTemplate = File(workDir, "${result.videoId}_raw.%(ext)s").absolutePath
-
-            // 1) yt-dlp télécharge le flux audio brut : client visionOS (audio seul), android en
-            //    secours (voir YouTubeClients). S'il y a une pub avant la vidéo, yt-dlp attend
-            //    lui-même que YouTube accepte le téléchargement.
-            YouTubeClients.withFallback(result.videoId) { clients ->
-                cleanTempFiles() // un essai précédent a pu laisser des morceaux
-                val request = YoutubeDLRequest("https://www.youtube.com/watch?v=${result.videoId}")
-                // visionOS donne l'audio seul : on prend le m4a (AAC), le plus sûr pour Media3
-                val format = if (clients == YouTubeClients.ANDROID) "bestaudio/best"
-                             else "bestaudio[ext=m4a]/bestaudio/best"
-                request.addOption("-f", format)
-                request.addOption("-o", rawOutputTemplate)
-                request.addOption("--socket-timeout", "20")
-                request.addOption("--extractor-args", clients)
-
-                YoutubeDL.getInstance().execute(request) { progress, _, _ ->
-                    onProgress(progress * 0.6f) // 0-60% : téléchargement
-                }
-            }
-
-            val rawFile = workDir.listFiles { f ->
-                f.name.startsWith("${result.videoId}_raw.") &&
-                        !f.name.endsWith(".part") && !f.name.endsWith(".ytdl")
-            }?.firstOrNull()
-                ?: throw IllegalStateException("Le fichier audio n'a pas été trouvé après téléchargement")
+            // 1) Le son : déjà là si la musique vient d'être écoutée, sinon yt-dlp le télécharge
+            val rawFile = fetchAudio(result.videoId) { onProgress(it * 0.6f) } // 0-60 %
 
             // 2) Télécharge la pochette (avec délai maximum : avant, une connexion bloquée
             //    pouvait figer le téléchargement indéfiniment)
@@ -261,6 +228,19 @@ class DownloadRepository(private val context: Context) {
             )
         } finally {
             cleanTempFiles()
+        }
+    }
+
+    private suspend fun fetchAudio(videoId: String, onProgress: (Float) -> Unit): File = coroutineScope {
+        val cache = (context.applicationContext as MySoundApplication).audioCache
+        cache.cached(videoId)?.let { return@coroutineScope it }
+        val fetch = cache.open(videoId, urgent = false)
+        val progress = launch { fetch.progress.collect { onProgress(it) } }
+        try {
+            fetch.await()
+        } finally {
+            progress.cancel()
+            cache.release(fetch)
         }
     }
 

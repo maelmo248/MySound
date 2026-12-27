@@ -16,17 +16,15 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 import com.mysound.app.MySoundApplication
 import com.mysound.app.data.local.SongEntity
-import com.mysound.app.data.remote.ListeningReport
 import com.mysound.app.data.remote.SearchResult
-import com.mysound.app.data.remote.YouTubeClients
-import com.mysound.app.data.remote.YouTubeStream
-import com.mysound.app.data.remote.YtDlpRepository
+import com.mysound.app.data.youtube.AudioCache
+import com.mysound.app.data.youtube.EngineLog
+import com.mysound.app.util.AppMessages
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 
 class AudioPlayerManager(private val context: Context) {
 
@@ -77,15 +75,8 @@ class AudioPlayerManager(private val context: Context) {
         private val _streamLoadingVideoId = MutableStateFlow<String?>(null)
         val streamLoadingVideoId: StateFlow<String?> = _streamLoadingVideoId.asStateFlow()
 
-        // Cache des adresses de flux déjà résolues : réécouter une musique est instantané.
-        // (Ces adresses expirent au bout de quelques heures : on les garde 90 minutes.)
-        private const val STREAM_URL_TTL_MS = 90 * 60 * 1000L
-        private val streamUrlCache = ConcurrentHashMap<String, Pair<String, Long>>()
-
-        /** Adresse de flux déjà trouvée ailleurs (ex. ouverture d'un lien) : l'écoute sera instantanée. */
-        fun rememberStreamUrl(videoId: String, url: String) {
-            streamUrlCache[videoId] = url to System.currentTimeMillis()
-        }
+        // Au-delà, on prévient l'utilisateur que l'écoute est en route mais plus longue que d'habitude
+        private const val PATIENCE_MS = 12_000L
 
         // Sauvegarde du mode aléatoire pour qu'il reste activé après fermeture de l'appli
         private const val PREFS_NAME = "mysound_player_prefs"
@@ -129,7 +120,7 @@ class AudioPlayerManager(private val context: Context) {
                     _isPlaying.value = isPlaying
                     if (isPlaying && awaitingStreamSound) {
                         awaitingStreamSound = false
-                        ListeningReport.add("SON")
+                        EngineLog.add("écoute : le son démarre")
                     }
                     if (isPlaying) startPositionUpdates() else stopPositionUpdates()
                 }
@@ -170,21 +161,15 @@ class AudioPlayerManager(private val context: Context) {
                     val song = _currentSong.value
                     val isRadio = song?.videoId?.startsWith("radio_") == true
 
-                    // Écoute en streaming : l'adresse a pu expirer ou être refusée. On redemande
-                    // une adresse toute fraîche UNE fois, automatiquement, avant d'afficher une erreur.
+                    // Écoute YouTube : yt-dlp a pu devoir recommencer autrement en cours de route.
+                    // On reprend UNE fois au même endroit, avant d'afficher une erreur.
                     val stream = currentStream
                     if (!isRadio && stream != null && song != null &&
                         song.videoId == stream.videoId && song.id < 0L && !streamRetried
                     ) {
                         streamRetried = true
-                        val refusedUrl = streamUrlCache.remove(stream.videoId)?.first
-                        ListeningReport.add("lecteur : échec (${error.errorCodeName})")
-                        if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
-                            refusedUrl != null && YouTubeStream.isVisionOs(refusedUrl)
-                        ) {
-                            YouTubeClients.onVisionOsRefused() // le 2e essai commencera par un autre client
-                        }
-                        startStream(stream)
+                        EngineLog.add("lecteur : échec (${error.errorCodeName}), reprise")
+                        startStream(stream, resumeAtMs = readyController.currentPosition)
                         return
                     }
 
@@ -231,31 +216,42 @@ class AudioPlayerManager(private val context: Context) {
     private var streamRequestId = 0
     private var currentStream: SearchResult? = null
     private var streamRetried = false
-    private var awaitingStreamSound = false // pour noter le démarrage du son dans ListeningReport
+    private var awaitingStreamSound = false // pour noter le démarrage du son dans le journal
+
+    private val audioCache = (context.applicationContext as MySoundApplication).audioCache
+    private var currentFetch: AudioCache.Fetch? = null // le son YouTube en train d'arriver
+
+    // Le nouveau est demandé avant de lâcher l'ancien : si c'est le même, il n'est pas interrompu
+    private fun useFetch(fetch: AudioCache.Fetch?) {
+        val old = currentFetch
+        currentFetch = fetch
+        old?.let { audioCache.release(it) }
+    }
 
     private fun cancelStreamLoading() {
         streamRequestId++
         streamJob?.cancel()
+        currentStream = null
+        useFetch(null)
         _isStreamLoading.value = false
         _streamLoadingVideoId.value = null
     }
 
     /**
      * Lance l'écoute d'un résultat de recherche. Le mini-lecteur s'affiche IMMÉDIATEMENT
-     * (titre + pochette + roue de chargement), le temps que yt-dlp trouve l'adresse du flux ;
-     * le son démarre dès qu'elle est prête. Si la musique est déjà téléchargée, on lit
-     * directement le fichier local (instantané).
+     * (titre + pochette + roue de chargement) ; le son démarre dès que yt-dlp en a reçu le début.
+     * Si la musique est déjà téléchargée, ou écoutée récemment, c'est instantané.
      */
     fun playStream(result: SearchResult) {
         streamRetried = false
         startStream(result)
     }
 
-    private fun startStream(result: SearchResult) {
+    private fun startStream(result: SearchResult, resumeAtMs: Long = 0L) {
         streamJob?.cancel()
         val requestId = ++streamRequestId
         currentStream = result
-        if (streamRetried) ListeningReport.add("2e essai, par yt-dlp") else ListeningReport.begin(result.title)
+        EngineLog.add("écoute : ${result.title}")
 
         // On mémorise l'état d'avant pour pouvoir le restaurer si le chargement échoue.
         val previousSong = _currentSong.value
@@ -278,7 +274,7 @@ class AudioPlayerManager(private val context: Context) {
         baseList = sharedPlaylist
         _currentSong.value = streamSong
         _isExpanded.value = false
-        _currentPosition.value = 0L
+        _currentPosition.value = resumeAtMs
         _duration.value = result.durationSeconds * 1000L
         _isStreamLoading.value = true
         _streamLoadingVideoId.value = result.videoId
@@ -293,30 +289,39 @@ class AudioPlayerManager(private val context: Context) {
 
                 // 1) Déjà téléchargée ? -> fichier local, aucun délai.
                 val local = app.database.songDao().getByVideoId(result.videoId)
+                val cached = if (local == null) audioCache.cached(result.videoId) else null
                 val item: MediaItem
                 if (local != null) {
+                    useFetch(null)
                     sharedPlaylist = listOf(local)
                     baseList = sharedPlaylist
                     _currentSong.value = local
                     item = local.toMediaItem()
+                } else if (cached != null) {
+                    // 2) Écoutée récemment ? -> encore dans le cache, aucun délai non plus.
+                    useFetch(null)
+                    item = streamSong.copy(filePath = cached.path).toMediaItem()
                 } else {
-                    // 2) Sinon : adresse du flux (cache, ou résolution par yt-dlp)
-                    val cached = streamUrlCache[result.videoId]
-                        ?.takeIf { System.currentTimeMillis() - it.second < STREAM_URL_TTL_MS }
-                    // 2e essai après une erreur de lecture (streamRetried) : on repasse par yt-dlp,
-                    // au cas où l'adresse donnée par la requête directe ne serait pas lisible.
-                    val url = cached?.first
-                        ?: YtDlpRepository(app).getStreamUrl(result.videoId, allowDirect = !streamRetried).also {
-                            streamUrlCache[result.videoId] = it to System.currentTimeMillis()
-                        }
-                    item = streamSong.copy(filePath = url).toMediaItem()
+                    // 3) Sinon yt-dlp la télécharge, et on l'écoute pendant qu'elle arrive.
+                    val fetch = audioCache.open(result.videoId, urgent = true)
+                    useFetch(fetch)
+                    val patience = launch {
+                        delay(PATIENCE_MS)
+                        AppMessages.show(context, "YouTube demande plus de travail cette fois, encore un instant…")
+                    }
+                    try {
+                        fetch.awaitPlayable()
+                    } finally {
+                        patience.cancel()
+                    }
+                    item = streamSong.copy(filePath = ListeningDataSource.uriOf(result.videoId)).toMediaItem()
                 }
 
                 if (requestId != streamRequestId) return@launch // une autre demande a pris le relais
 
                 runWithController { controller ->
                     awaitingStreamSound = true
-                    controller.setMediaItems(listOf(item), 0, 0L)
+                    controller.setMediaItems(listOf(item), 0, resumeAtMs)
                     controller.prepare()
                     controller.play()
                 }
@@ -325,13 +330,14 @@ class AudioPlayerManager(private val context: Context) {
             } catch (e: Exception) {
                 if (requestId != streamRequestId) return@launch
                 Log.e("AudioPlayerManager", "Échec de l'écoute en streaming pour ${result.videoId}", e)
+                useFetch(null)
                 // On restaure l'état d'avant : le mini-lecteur redevient cohérent.
                 sharedPlaylist = previousPlaylist
                 baseList = previousBase
                 _currentSong.value = previousSong
                 Toast.makeText(
                     context,
-                    "Impossible de lancer l'écoute pour le moment.\n${e.message ?: ""}",
+                    "Impossible de lancer l'écoute.\n${AppMessages.reason(e)}",
                     Toast.LENGTH_LONG
                 ).show()
             } finally {
@@ -543,7 +549,7 @@ class AudioPlayerManager(private val context: Context) {
     }
     private fun SongEntity.toMediaItem(): MediaItem {
         val uri = when {
-            filePath.startsWith("http://") || filePath.startsWith("https://") || filePath.startsWith("content://") -> Uri.parse(filePath)
+            "://" in filePath -> Uri.parse(filePath) // http, https, content, ou écoute en cours (mysound)
             else -> Uri.fromFile(File(filePath))
         }
 

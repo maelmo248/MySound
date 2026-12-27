@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import com.mysound.app.data.youtube.EngineException
+import com.mysound.app.data.youtube.EngineException.Kind
 
 /**
  * Affichage de messages à l'utilisateur depuis n'importe quel thread / n'importe quelle
@@ -21,65 +23,43 @@ object AppMessages {
         }
     }
 
-    /**
-     * Transforme l'exception d'un téléchargement en message compréhensible.
-     * On regarde le type ET le texte de toute la chaîne d'erreurs (yt-dlp renvoie
-     * ses erreurs sous forme de texte brut).
-     */
     fun downloadErrorMessage(title: String, error: Throwable): String {
-        val details = generateSequence(error) { it.cause }
-            .take(6)
-            .joinToString(" ") { "${it.javaClass.simpleName} ${it.message.orEmpty()}" }
-            .lowercase()
+        val shortTitle = if (title.length > 40) title.take(37) + "…" else title
+        return "Échec du téléchargement de « $shortTitle ».\n${reason(error)}"
+    }
 
-        val reason = when {
-            "no space left" in details || "enospc" in details ->
-                "Plus assez d'espace de stockage sur le téléphone."
+    /** Explique une erreur (écoute, téléchargement, recherche) avec une phrase claire. */
+    fun reason(error: Throwable): String {
+        val chain = generateSequence(error) { it.cause }.take(6).toList()
+        chain.filterIsInstance<EngineException>().firstOrNull()?.let { return reason(it) }
 
-            "yt-dlp non initialisé" in details ->
-                "Le moteur de téléchargement n'est pas prêt. Fermez puis rouvrez l'application."
-
-            "confirm your age" in details || "age-restricted" in details || "age restricted" in details ->
-                "Cette vidéo est soumise à une restriction d'âge."
-
-            "not a bot" in details || "sign in to confirm" in details ->
-                "YouTube demande une vérification anti-robot. Réessayez plus tard."
-
-            "requested format is not available" in details || "no video formats" in details ->
-                "YouTube ne propose aucun format audio pour cette vidéo pour le moment. Réessayez plus tard."
-
-            "private video" in details || "video unavailable" in details ||
-                    "has been removed" in details || "not available" in details ||
-                    "copyright" in details ->
-                "Cette vidéo n'est plus disponible."
-
-            "http error 429" in details || "too many requests" in details ->
-                "Trop de requêtes envoyées à YouTube. Patientez quelques minutes."
-
-            "http error 403" in details || "forbidden" in details ->
-                "YouTube a refusé l'accès (erreur 403). Réessayez plus tard."
-
-            "unknownhost" in details || "name or service not known" in details ||
-                    "temporary failure in name resolution" in details ||
-                    "network is unreachable" in details || "unable to download webpage" in details ||
-                    "timed out" in details || "timeout" in details ||
-                    "connection reset" in details || "connection refused" in details ||
-                    "failed to connect" in details ->
-                "Connexion impossible. Vérifiez votre accès à internet."
-
-            "exportexception" in details ->
-                "La conversion audio a échoué."
-
+        // Les autres erreurs viennent du téléphone (stockage, conversion…) : on les reconnaît au
+        // type ET au texte de toute la chaîne
+        val details = chain.joinToString(" ") { "${it.javaClass.simpleName} ${it.message.orEmpty()}" }.lowercase()
+        return when {
+            "no space left" in details || "enospc" in details -> NO_SPACE
+            "exportexception" in details -> "La conversion audio a échoué."
             "securityexception" in details || "mediastore" in details ->
                 "Impossible d'enregistrer le fichier dans le dossier Musique."
-
             else -> {
                 val raw = error.message?.lineSequence()?.firstOrNull()?.take(80)
                 if (raw.isNullOrBlank()) "Erreur inattendue." else "Erreur inattendue : $raw"
             }
         }
-
-        val shortTitle = if (title.length > 40) title.take(37) + "…" else title
-        return "Échec du téléchargement de « $shortTitle ».\n$reason"
     }
+
+    private fun reason(error: EngineException): String = when (error.kind) {
+        Kind.CANCELLED -> "Demande annulée."
+        Kind.STORAGE -> NO_SPACE
+        Kind.PRIVATE -> "Cette vidéo est privée ou réservée à des membres."
+        Kind.AGE -> "Cette vidéo est soumise à une restriction d'âge."
+        Kind.LIVE -> "Cette vidéo est en direct : réessaie quand elle sera terminée."
+        Kind.NETWORK -> "Connexion impossible. Vérifie ton accès à internet."
+        Kind.UNAVAILABLE -> "Cette vidéo n'est pas disponible."
+        Kind.REFUSED, Kind.YOUTUBE ->
+            "YouTube bloque MySound en ce moment. L'appli cherche la correction toute seule : réessaie plus tard."
+        Kind.ENGINE -> "Le moteur YouTube ne répond pas. Réessaie dans un instant."
+    }
+
+    private const val NO_SPACE = "Plus assez d'espace de stockage sur le téléphone."
 }

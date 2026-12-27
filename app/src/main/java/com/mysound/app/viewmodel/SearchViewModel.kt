@@ -7,7 +7,7 @@ import com.mysound.app.MySoundApplication
 import com.mysound.app.data.local.SearchHistoryEntity
 import com.mysound.app.data.remote.DownloadRepository
 import com.mysound.app.data.remote.SearchResult
-import com.mysound.app.data.remote.YtDlpRepository
+import com.mysound.app.data.youtube.YouTubeLinks
 import com.mysound.app.player.AudioPlayerManager
 import com.mysound.app.util.AppMessages
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,12 +21,6 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
     private val app = application as MySoundApplication
 
-    // On passe 'app' au constructeur
-    private val ytDlpRepository by lazy { YtDlpRepository(app) }
-
-    // ... reste de ton code ...
-
-
     private val downloadRepository = DownloadRepository(application)
 
     // Même lecteur partagé que le reste de l'appli (mini-lecteur, notification...)
@@ -37,9 +31,6 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 
     // Écoute d'un résultat sans le télécharger
     fun playPreview(result: SearchResult) = playerManager.playStream(result)
-
-    // ... reste de ton code
-
 
     val recentSearches: StateFlow<List<SearchHistoryEntity>> =
         app.database.searchHistoryDao().getRecent()
@@ -71,37 +62,24 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     val downloadProgress: StateFlow<Map<String, Float>> = DownloadRepository.downloadProgress
 
     fun search(query: String) {
-        // --- AJOUTE CES DEUX LIGNES POUR PROTÉGER LA MÉMOIRE ---
-        if (_isLoading.value) return
-        if (query.isBlank()) return
-        // -------------------------------------------------------
+        if (_isLoading.value || query.isBlank()) return
 
         _isLoading.value = true
 
         viewModelScope.launch {
-            // On lance la recherche
             // Lien YouTube collé (vidéo répertoriée OU non répertoriée) : on ouvre directement
             // la vidéo, car une vidéo non répertoriée n'apparaît jamais dans une recherche.
-            val linkVideoId = YtDlpRepository.extractVideoId(query)
+            val linkVideoId = YouTubeLinks.videoIdOf(query)
             runCatching {
-                if (linkVideoId != null) {
-                    val info = ytDlpRepository.getVideoInfo(linkVideoId)
-                    // Adresse du flux déjà trouvée : l'écoute démarrera tout de suite
-                    info.streamUrl?.let { AudioPlayerManager.rememberStreamUrl(linkVideoId, it) }
-                    listOf(info.result)
-                } else {
-                    ytDlpRepository.search(query)
-                }
+                if (linkVideoId != null) listOf(app.youTube.video(linkVideoId)) else app.youTube.search(query)
             }
                 .onSuccess {
                     _results.value = it
                     if (it.isEmpty()) AppMessages.show(app, "Aucun résultat pour « $query »")
                 }
                 .onFailure {
-                    // Log pour voir l'erreur dans la console si ça échoue
-                    it.printStackTrace()
                     _results.value = emptyList()
-                    AppMessages.show(app, "La recherche a échoué. Vérifie ta connexion et réessaie.")
+                    AppMessages.show(app, "La recherche a échoué.\n${AppMessages.reason(it)}")
                 }
 
             // On insère l'historique

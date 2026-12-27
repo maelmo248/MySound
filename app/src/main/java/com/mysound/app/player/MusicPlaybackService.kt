@@ -11,6 +11,7 @@ import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.mysound.app.MainActivity
+import com.mysound.app.MySoundApplication
 import com.mysound.app.R
 
 /**
@@ -72,15 +73,11 @@ class MusicPlaybackService : MediaSessionService() {
         // notre httpDataSourceFactory (avec User-Agent, redirections, timeouts) pour
         // tout ce qui est http/https, comme les radios.
         //
-        // Les flux YouTube, eux, sont lus par petits morceaux (voir YouTubeChunkedDataSource) :
-        // sans User-Agent fixe, car il dépend du client qui a obtenu l'adresse.
-        val youTubeDataSourceFactory = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15000)
-            .setReadTimeoutMs(15000)
+        // Les écoutes YouTube, elles, sont lues dans le fichier que yt-dlp est en train de remplir
+        // (voir ListeningDataSource).
         val dataSourceFactory = DefaultDataSource.Factory(
             this,
-            YouTubeChunkedDataSource.Factory(youTubeDataSourceFactory, httpDataSourceFactory)
+            ListeningDataSource.Factory((application as MySoundApplication).audioCache, httpDataSourceFactory)
         )
 
         val mediaSourceFactory = DefaultMediaSourceFactory(this)

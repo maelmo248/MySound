@@ -7,7 +7,6 @@ import com.mysound.app.data.local.TopEntryEntity
 import com.mysound.app.data.local.TopPlaylistEntity
 import com.mysound.app.data.local.TopTrackEntity
 import com.mysound.app.data.remote.SearchResult
-import com.mysound.app.data.remote.YtDlpRepository
 import com.mysound.app.player.AudioPlayerManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -42,7 +41,6 @@ class TopRepository(private val app: MySoundApplication) {
     enum class SyncResult { SKIPPED, UNCHANGED, UPDATED, FAILED }
 
     private val dao by lazy { app.database.topDao() }
-    private val remote by lazy { YtDlpRepository(app) }
     private val thumbDir = File(app.cacheDir, "top_thumbnails")
 
     // ------------------------------------------------------------------ lecture
@@ -114,7 +112,7 @@ class TopRepository(private val app: MySoundApplication) {
         awaitPlaybackIdle()
 
         // Si yt-dlp échoue, l'exception remonte et on garde l'ancienne liste intacte
-        val remoteTracks = remote.getPlaylistTracks(top.url, MAX_REMOTE_TRACKS)
+        val remoteTracks = app.youTube.playlist(top.url, MAX_REMOTE_TRACKS)
             .distinctBy { it.videoId }
         val previousIds = dao.getEntryIds(top.id)
 

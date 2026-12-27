@@ -18,9 +18,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.mysound.app.data.remote.ListeningReport
 import com.mysound.app.data.update.ReleaseEntry
 import com.mysound.app.data.update.UpdateRepository
+import com.mysound.app.data.youtube.EngineLog
 import com.mysound.app.ui.components.findActivity
 import com.mysound.app.ui.theme.BlueAccent
 import com.mysound.app.util.DeveloperSettings
@@ -75,20 +75,20 @@ fun DeveloperSection() {
                 Spacer(modifier = Modifier.height(16.dp))
                 VersionList()
                 Spacer(modifier = Modifier.height(16.dp))
-                ListeningReportView()
+                EngineLogView()
             }
         }
     }
 }
 
-/** Déroulé de la dernière écoute en streaming, à copier pour comprendre une écoute lente. */
+/** Journal du moteur YouTube, à copier en cas d'écoute lente ou de panne. */
 @Composable
-private fun ListeningReportView() {
-    val lines by ListeningReport.lines.collectAsState()
+private fun EngineLogView() {
+    val lines by EngineLog.lines.collectAsState()
     val clipboard = LocalClipboardManager.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            "Rapport de la dernière écoute",
+            "Journal du moteur YouTube",
             fontWeight = FontWeight.Bold,
             fontSize = 16.sp,
             modifier = Modifier.weight(1f)
@@ -100,8 +100,8 @@ private fun ListeningReportView() {
         }
     }
     Text(
-        text = if (lines.isEmpty()) "Écoute une musique du Top ou d'une recherche, puis reviens ici."
-               else lines.joinToString("\n"),
+        // Le plus récent en haut
+        text = if (lines.isEmpty()) "Rien pour l'instant." else lines.asReversed().joinToString("\n"),
         color = Color.Gray,
         fontSize = 12.sp
     )

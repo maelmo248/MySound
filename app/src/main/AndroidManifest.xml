@@ -13,7 +13,6 @@
 
     <!-- Android 13+ -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
-    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Nécessaires pour le service de lecture en fond (notification + écran de verrouillage) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
