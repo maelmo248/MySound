@@ -29,6 +29,7 @@ Télécharger, c'est la même chose, puis conversion, pochette et rangement dans
 | Méthode | Ce que c'est |
 |---|---|
 | **rapide** (2 essais si refus) | choix par défaut de yt-dlp sans JavaScript |
+| **élargie** | tout ce que yt-dlp connaît, sans JavaScript ; seulement si la méthode complète n'est pas encore préparée |
 | **complète** | choix par défaut de yt-dlp avec JavaScript (QuickJS), sans ce qui vient d'être refusé |
 | **tous les moyens** | tout ce que yt-dlp connaît, sans ce qui vient d'être refusé |
 

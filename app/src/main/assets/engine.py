@@ -252,6 +252,7 @@ def next_method(tried, last_kind):
     La prochaine façon de demander, de la plus rapide à la plus tenace, ou None. Aucune ne nomme un
     « client » : « rapide » et « complète » sont les deux choix par défaut de yt-dlp, sans et avec
     JavaScript. Ceux que YouTube vient de refuser (retenus dans [memory]) sont laissés de côté.
+    « élargie » évite la longue attente de « complète » tant que celle-ci n'est pas préparée.
     """
     names = [name for name, _ in tried]
     if not memory.active('fast'):
@@ -259,6 +260,8 @@ def next_method(tried, last_kind):
         if not tried or (names == ['rapide'] and last_kind == 'refused'):
             return 'rapide', {'javascript': False}
     refused = ['-' + client for client in memory.keys('client:')]
+    if 'élargie' not in names and 'complète' not in names and not is_full_method_prepared():
+        return 'élargie', {'javascript': False, 'clients': ['all', *refused]}
     full = ('complète', {'clients': ['default', *refused]} if refused else {})
     if full not in tried and names.count('complète') < 3 and 'tous les moyens' not in names:
         return full
@@ -418,6 +421,14 @@ COMMANDS = {'list': do_list, 'info': do_info, 'fetch': do_fetch}
 last_fetched_url = None
 
 
+def is_full_method_prepared():
+    """Un lecteur JavaScript de YouTube a-t-il déjà été étudié (voir prepare_full_method) ?"""
+    try:
+        return any(name.startswith('player') for name in os.listdir(SOLVER_DIR))
+    except OSError:
+        return False
+
+
 def prepare_full_method():
     """
     Prépare à l'avance la méthode complète. Elle doit étudier le lecteur JavaScript de YouTube, ce
@@ -444,9 +455,8 @@ def prepare_full_method():
 
 def clean_cache():
     """Garde seulement les 3 derniers lecteurs JavaScript étudiés (~5 Mo chacun)."""
-    folder = os.path.join(CACHE_DIR, 'yt-dlp', 'challenge-solver')
     try:
-        files = sorted((os.path.join(folder, n) for n in os.listdir(folder)), key=os.path.getmtime)
+        files = sorted((os.path.join(SOLVER_DIR, n) for n in os.listdir(SOLVER_DIR)), key=os.path.getmtime)
         for path in files[:-3]:
             os.remove(path)
     except OSError:
@@ -542,8 +552,9 @@ def load_yt_dlp(path):
 
 
 def start(cache_dir, js_runtime):
-    global CACHE_DIR, JS_RUNTIME, memory, turnstile
+    global CACHE_DIR, SOLVER_DIR, JS_RUNTIME, memory, turnstile
     CACHE_DIR, JS_RUNTIME = cache_dir, js_runtime
+    SOLVER_DIR = os.path.join(CACHE_DIR, 'yt-dlp', 'challenge-solver')  # rempli par yt-dlp
     os.makedirs(CACHE_DIR, exist_ok=True)
     memory = Memory(os.path.join(CACHE_DIR, 'refus.json'))
     turnstile = Turnstile()

@@ -120,6 +120,17 @@ class Tests(unittest.TestCase):
         self.assertFetched(m.fetch('b'))
         self.assertNotIn(fast, m.journal())
 
+    def test_methode_complete_seulement_si_elle_est_preparee(self):
+        m = self.start()
+        m.rules(refuse=[self.fast_client()])
+        self.assertFetched(m.fetch('a'))
+        self.assertIn('élargie', m.logs[-1]['text'])
+        prepared = os.path.join(self.folder.name, 'cache/yt-dlp/challenge-solver')
+        os.makedirs(prepared)
+        open(os.path.join(prepared, 'player,3Atest.json'), 'w').close()
+        self.assertFetched(m.fetch('b'))
+        self.assertIn('complète', m.logs[-1]['text'])
+
     def test_refus_retenu_apres_redemarrage(self):
         m = self.start()
         fast = self.fast_client()
