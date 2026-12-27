@@ -54,11 +54,13 @@ def tap(items, wanted):
 
 
 def scroll_to(wanted):
-    for _ in range(6):
+    width, height = map(int, re.findall(r'(\d+)x(\d+)', adb('shell', 'wm', 'size'))[-1])
+    for _ in range(15):
         items = screen()
         if any(wanted in text for text, _, _ in items):
             return items
-        adb('shell', 'input', 'swipe', '200', '900', '200', '450', '400')
+        x = str(width // 2)
+        adb('shell', 'input', 'swipe', x, str(height * 7 // 10), x, str(height * 4 // 10), '400')
         time.sleep(1)
     sys.exit(f'« {wanted} » introuvable à l\'écran')
 
@@ -70,10 +72,13 @@ adb('shell', 'am', 'start', '-W', '-n', f'{APP}/.MainActivity')
 time.sleep(40)  # moteur préparé, puis Tops chargés
 
 home = show('Accueil')
-if any('Écouter' in text for text, _, _ in home):
-    tap(home, 'Écouter')
-    time.sleep(25)
-    show('Après un appui sur « Écouter »')
+downloads = [i for i, item in enumerate(home) if item[0] == 'Télécharger']
+if downloads:  # le Top est affiché : écoute la 1re musique (titre, artiste, « Télécharger »)
+    title = home[downloads[0] - 2][0]
+    tap(home, title)
+    show('Écoute demandée')
+    time.sleep(20)
+    show('20 s plus tard')
 
 tap(screen(), 'Paramètres')
 tap(scroll_to('Vérifier maintenant'), 'Vérifier maintenant')

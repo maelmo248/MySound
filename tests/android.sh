@@ -5,5 +5,5 @@ adb logcat -c
 ./gradlew testDebugUnitTest connectedDebugAndroidTest --stacktrace && python3 tests/ecrans.py
 result=$?
 echo "──────── Journal du moteur YouTube ────────"
-adb logcat -d -v time -s MySoundTest MySoundMoteur AndroidRuntime:E TestRunner
+adb logcat -d -v time -s MySoundTest MySoundMoteur AndroidRuntime:E
 exit $result
