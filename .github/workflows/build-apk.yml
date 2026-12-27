@@ -38,7 +38,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - name: Récupérer le code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Tester le moteur YouTube avec le dernier yt-dlp
         run: |
@@ -46,13 +46,13 @@ jobs:
           python3 tests/moteur/test_moteur.py "$RUNNER_TEMP/yt-dlp"
 
       - name: Installer Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
 
       - name: Préparer Gradle (avec cache)
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Permettre à l'émulateur Android d'aller vite
         run: |
@@ -73,16 +73,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Récupérer le code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Installer Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
 
       - name: Préparer Gradle (avec cache)
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Utiliser la clé de signature debug d'Android Studio (si fournie)
         env:
@@ -142,7 +142,7 @@ jobs:
           ls -l out
 
       - name: Joindre l'APK à la compilation (Artifacts)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: MySound-${{ github.ref_name }}-apk
           path: out/*.apk

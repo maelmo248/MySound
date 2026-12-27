@@ -7,7 +7,7 @@
 **Ta musique, ton univers.**
 Recherche, télécharge et écoute tes musiques, même sans connexion.
 
-[![Télécharger l'APK](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-APK%20v1.0-66b9ff?style=for-the-badge&logo=android&logoColor=white)](https://github.com/maelmo248/MySound/releases/download/v1.0/MySound.apk)
+[![Télécharger l'APK](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-APK-66b9ff?style=for-the-badge&logo=android&logoColor=white)](https://github.com/maelmo248/MySound/releases/latest)
 [![Site web](https://img.shields.io/badge/Site%20web-justchilll.ddns.net-a77bff?style=for-the-badge)](https://justchilll.ddns.net/mysound)
 
 </div>
@@ -49,7 +49,7 @@ Un simple curseur permet d'adapter l'affichage des musiques (image et texte) à 
 
 ## ⬇️ Installation
 
-1. Télécharge le fichier **[MySound.apk](https://github.com/maelmo248/MySound/releases/download/v1.0/MySound.apk)** sur ton téléphone Android.
+1. Télécharge le fichier `.apk` de la **[dernière version](https://github.com/maelmo248/MySound/releases/latest)** sur ton téléphone Android.
 2. Ouvre le fichier. Si Android te le demande, autorise l'installation depuis cette source.
 3. Lance **MySound** et profite de ta musique !
 

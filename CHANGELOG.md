@@ -1,16 +1,26 @@
 # Historique des versions de MySound
 
-## 1.3.1 (en test sur dev) — 24 décembre 2026
+## 1.4 (en test sur dev) — 27 décembre 2026
 
 ### Réglé
-- **Fenêtre « Écoute un peu plus lente ».** Depuis mi-décembre 2026, YouTube refuse (erreur 403) une partie des adresses données au client visionOS, et les demandes du fichier entier sur une adresse toute neuve. yt-dlp n'a pas encore de correction (vérifié jusqu'à sa version de développement du 22/12/2026).
-  - **Nouveau client de secours `ios_producer`** (audio seul, sans PO Token ni JavaScript), pour l'écoute rapide, yt-dlp et le téléchargement. Après un refus, il passe devant visionOS pendant 1 h.
-  - **Adresse vérifiée avant la lecture** (un seul octet demandé) : si YouTube la refuse, on passe tout de suite au client suivant.
-  - **Lecture par morceaux de 1 Mo**, avec le User-Agent du client qui a obtenu l'adresse. Les radios ne changent pas.
-- **Téléchargement :** une erreur 403 fait maintenant essayer les autres clients.
+- **L'appli cassait à chaque changement de YouTube.** Elle imposait à yt-dlp une « identité » écrite dans le code (`android`, puis `visionos`, puis `ios_producer`), et passait souvent par une copie de YouTube écrite à la main. yt-dlp se mettait à jour, mais l'appli l'empêchait d'en profiter. Maintenant, **yt-dlp décide de tout**, et plus rien dans l'appli ne dépend du fonctionnement interne de YouTube.
+- **Mise à jour de yt-dlp invisible quand elle échouait** : l'état est affiché dans Paramètres > Moteur YouTube, avec un bouton « Vérifier maintenant ».
+- **README :** le bouton de téléchargement donnait encore la version 1.0. Il mène maintenant à la dernière version.
 
-### Ajouté
-- **Rapport de la dernière écoute** dans Paramètres > Mode développeur (chaque essai et sa durée, avec un bouton Copier).
+### Modifié
+- **yt-dlp reste allumé** en arrière-plan au lieu d'être relancé à chaque demande (il s'éteint après 15 min sans rien faire). Recherche, Tops, écoute et téléchargement utilisent ce même moteur.
+- **Écouter = lire le fichier que yt-dlp est en train de télécharger.** Le lecteur ne parle plus jamais à YouTube. Réécouter une musique est instantané, et télécharger une musique qu'on vient d'écouter ne redemande rien à YouTube.
+- **Quand YouTube refuse**, l'appli essaie d'autres méthodes de yt-dlp, retient quelques heures celles qui sont refusées, puis cherche une version plus récente de yt-dlp (même de test) et réessaie toute seule.
+- **Une nouvelle version de yt-dlp est essayée avant d'être installée**, et l'ancienne est gardée : si la nouvelle ne démarre pas, l'appli revient à la précédente.
+- **Tests automatiques** à chaque envoi sur GitHub (moteur, puis appli sur un Android émulé). S'ils échouent, aucun APK n'est publié.
+
+### Supprimé
+- `YouTubeDirect`, `YouTubeClients`, `YouTubeStream`, `YouTubeChunkedDataSource`, `YtDlpRepository`, `ListeningReport`, et la fenêtre « Écoute un peu plus lente ».
+- Code et fichiers jamais utilisés (exemples de tests, couleurs, règles de sauvegarde, bibliothèque de permissions).
+- `ETAT_ACTUEL.md` et `MAINTENANCE_ECOUTE.md`, remplacés par `FONCTIONNEMENT.md`.
+
+## 1.3.1 — 24 décembre 2026 (jamais publiée, remplacée par la 1.4)
+- Client de secours `ios_producer` après des refus (erreur 403) de YouTube, lecture par morceaux de 1 Mo.
 
 ## 1.3 — 15 décembre 2026
 

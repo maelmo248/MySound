@@ -486,8 +486,20 @@ def run(job):
     send({'id': job.id, **answer})
 
 
+def log_javascript():
+    """Note dans le journal si le moteur JavaScript, nécessaire à la méthode complète, fonctionne."""
+    job = Job({'id': 0, 'cmd': 'javascript'})
+    try:
+        with make_ydl(job) as ydl:
+            found = next((r.info for r in ydl._js_runtimes.values() if r and r.info and r.info.supported), None)
+        job.log(f'JavaScript : {found.name} {found.version}' if found else 'JavaScript : absent')
+    except Exception as error:
+        job.log(f'JavaScript : inconnu ({clean(error)})')
+
+
 def background():
     """Prépare la méthode complète au calme, puis éteint le moteur quand il ne sert plus."""
+    log_javascript()
     while True:
         time.sleep(5)
         with jobs_lock:

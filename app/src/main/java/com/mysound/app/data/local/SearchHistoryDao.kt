@@ -14,9 +14,6 @@ interface SearchHistoryDao {
     @Insert
     suspend fun insert(entry: SearchHistoryEntity)
 
-    @Query("DELETE FROM search_history WHERE query = :query")
-    suspend fun deleteByQuery(query: String)
-
     @Query("DELETE FROM search_history")
     suspend fun clearAll()
 }

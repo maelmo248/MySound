@@ -31,9 +31,9 @@ class YouTube(context: Context) {
 
     private val preparation = scope.launch(start = CoroutineStart.LAZY) {
         try {
-            files.prepare()
+            val isFirstTime = files.prepare()
             // Une vieille version n'a presque aucune chance de marcher : on la remplace d'abord
-            if ((files.current?.ageInDays() ?: 0) > OLD_VERSION_DAYS && updater.isDue()) {
+            if ((files.current?.ageInDays() ?: 0) > OLD_VERSION_DAYS && (isFirstTime || updater.isDue())) {
                 withTimeoutOrNull(FIRST_UPDATE_TIMEOUT_MS) { updater.update() }
             }
         } catch (e: IOException) {

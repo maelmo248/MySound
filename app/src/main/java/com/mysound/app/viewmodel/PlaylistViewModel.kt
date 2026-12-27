@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import com.mysound.app.MySoundApplication
 import com.mysound.app.data.local.PlaylistEntity
 import com.mysound.app.data.local.PlaylistSongCrossRef
-import com.mysound.app.data.local.SongEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -15,7 +14,6 @@ import kotlinx.coroutines.launch
 class PlaylistViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as MySoundApplication
     private val playlistDao = app.database.playlistDao()
-    private val songDao = app.database.songDao()
 
     val playlists = playlistDao.getAllPlaylistsWithCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -45,14 +43,7 @@ class PlaylistViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun deleteSongEntirely(song: SongEntity) {
-        viewModelScope.launch {
-            songDao.delete(song) // Supprime de la table globale des musiques (supprime par cascade des playlists via foreign key)
-        }
-    }
-
-    // Ajoute ceci à la fin de ton PlaylistViewModel :
-    fun getPlaylistsForSong(videoId: String): kotlinx.coroutines.flow.Flow<List<Long>> {
+    fun getPlaylistsForSong(videoId: String): Flow<List<Long>> {
         return playlistDao.getPlaylistsForSong(videoId)
     }
 

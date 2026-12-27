@@ -33,9 +33,12 @@ class EngineFiles(private val context: Context) {
 
     fun newTempFile() = File(folder, "telechargement.tmp").also { it.delete() }
 
-    /** À appeler avant tout le reste (long la toute première fois : Python est décompressé). */
+    /**
+     * À appeler avant tout le reste (long la toute première fois : Python est décompressé).
+     * Renvoie vrai si yt-dlp vient d'être installé depuis l'APK, donc dans une vieille version.
+     */
     @Synchronized
-    fun prepare() {
+    fun prepare(): Boolean {
         try {
             YoutubeDL.getInstance().init(context)
         } catch (e: YoutubeDLException) {
@@ -44,10 +47,12 @@ class EngineFiles(private val context: Context) {
         folder.mkdirs()
         val source = context.assets.open("engine.py").use { it.readBytes() }
         if (!script.exists() || !script.readBytes().contentEquals(source)) script.writeBytes(source)
-        if (current == null) installFirstVersion()
+        val isFirstTime = current == null
+        if (isFirstTime) installFirstVersion()
         folder.listFiles { f -> f.name.startsWith("yt-dlp-") }
             ?.filter { it != current?.let(::fileOf) && it != previous?.let(::fileOf) }
             ?.forEach { it.delete() }
+        return isFirstTime
     }
 
     /** Celle qu'utilisaient les anciennes versions de MySound, sinon celle livrée dans l'APK. */

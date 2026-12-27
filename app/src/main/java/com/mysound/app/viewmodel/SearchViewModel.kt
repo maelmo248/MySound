@@ -95,10 +95,6 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { app.database.searchHistoryDao().clearAll() }
     }
 
-    fun removeHistoryEntry(query: String) {
-        viewModelScope.launch { app.database.searchHistoryDao().deleteByQuery(query) }
-    }
-
     fun download(result: SearchResult) {
         // Toute la logique (vérifications, erreurs, nettoyage) est dans DownloadRepository
         viewModelScope.launch { downloadRepository.downloadToLibrary(result) }

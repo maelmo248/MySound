@@ -19,6 +19,7 @@ import com.mysound.app.data.youtube.YtDlpVersion
 import com.mysound.app.player.ListeningDataSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -57,6 +58,11 @@ class YouTubeEngineTest {
         assertNotNull(version)
         // L'APK contient une version de 2025 : la voir remplacée prouve que la mise à jour marche
         assertTrue("$version", YtDlpVersion(version!!) > YtDlpVersion("2026.1.1"))
+
+        // Sans JavaScript, la méthode « complète » de yt-dlp ne marcherait pas
+        withTimeout(60_000) {
+            while (EngineLog.lines.value.none { "JavaScript : quickjs" in it }) delay(100)
+        }
     }
 
     @Test
@@ -141,7 +147,7 @@ class YouTubeEngineTest {
             val fetch = app.audioCache.open("test_abandon", urgent = true, url = server.url)
             fetch.awaitPlayable()
             app.audioCache.release(fetch)
-            withTimeout(10_000) { while (fetch.error == null) kotlinx.coroutines.delay(50) }
+            withTimeout(10_000) { while (fetch.error == null) delay(50) }
             assertNull(app.audioCache.cached("test_abandon"))
         }
     }
