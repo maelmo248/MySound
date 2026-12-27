@@ -1,6 +1,6 @@
 # Historique des versions de MySound
 
-## 1.4 (en test sur dev) — 27 décembre 2026
+## 1.4 — 27 décembre 2026
 
 ### Réglé
 - **L'appli cassait à chaque changement de YouTube.** Elle imposait à yt-dlp une « identité » écrite dans le code (`android`, puis `visionos`, puis `ios_producer`), et passait souvent par une copie de YouTube écrite à la main. yt-dlp se mettait à jour, mais l'appli l'empêchait d'en profiter. Maintenant, **yt-dlp décide de tout**, et plus rien dans l'appli ne dépend du fonctionnement interne de YouTube.
